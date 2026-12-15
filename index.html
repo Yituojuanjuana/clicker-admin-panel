@@ -255,7 +255,6 @@ main{min-width:0;display:flex;flex-direction:column}
     </div>
     <button class="nav-item on" data-act="nav" data-view="overview"><span class="ic">◈</span>概览</button>
     <button class="nav-item" data-act="nav" data-view="users"><span class="ic">◉</span>用户<span class="cnt" id="nav-users">0</span></button>
-    <button class="nav-item" data-act="nav" data-view="cards"><span class="ic">◫</span>卡密</button>
     <button class="nav-item" data-act="nav" data-view="limits"><span class="ic">⚑</span>注册限额</button>
     <button class="nav-item" data-act="nav" data-view="policy"><span class="ic">⟳</span>更新策略</button>
     <button class="nav-item" data-act="nav" data-view="shared"><span class="ic">☁</span>共享账号池<span class="cnt" id="nav-shared">0</span></button>
@@ -298,7 +297,7 @@ var S = {
   base: localStorage.getItem("gh.base") || DEFAULT_BASE,
   secret: sessionStorage.getItem("gh.secret") || "",
   view: "overview",
-  users: [], cards: [], limits: [], policy: null, shared: [],
+  users: [], limits: [], policy: null, shared: [],
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
   loadedAt: 0, busy: false, ip: ""
@@ -460,7 +459,6 @@ function doLogin(){
 function loadAll(){
   return Promise.all([
     request("listUsers").then(function(d){ S.users = d.users || []; }).catch(swallow),
-    request("listCards").then(function(d){ S.cards = d.cards || []; }).catch(swallow),
     request("listRegLimits").then(function(d){ S.limits = d.limits || []; }).catch(swallow),
     request("getUpdatePolicy").then(function(d){ S.policy = d.policy || null; }).catch(swallow),
     loadShared()
@@ -489,7 +487,7 @@ function swallow(e){
 
 /* ---------- 渲染 ---------- */
 function render(){
-  var titles = {overview:"概览", users:"用户", cards:"卡密", limits:"注册限额", policy:"更新策略", shared:"共享账号池"};
+  var titles = {overview:"概览", users:"用户", limits:"注册限额", policy:"更新策略", shared:"共享账号池"};
   $("ttl").textContent = titles[S.view] || "";
   $("tsub").textContent = S.loadedAt ? ("更新于 "+fmtDT(S.loadedAt)) : "加载中…";
   document.querySelectorAll(".nav-item").forEach(function(b){
@@ -498,7 +496,6 @@ function render(){
   if(!S.loadedAt){ $("view").innerHTML = '<div class="loading">加载中…</div>'; return; }
   if(S.view==="overview") renderOverview();
   else if(S.view==="users") renderUsers();
-  else if(S.view==="cards") renderCards();
   else if(S.view==="limits") renderLimits();
   else if(S.view==="policy") renderPolicy();
   else if(S.view==="shared") renderShared();
@@ -518,7 +515,6 @@ function renderOverview(){
     });
   });
   due.sort(function(a,b){ return a.d.daysLeft-b.d.daysLeft; });
-  var unusedCards = S.cards.filter(function(c){ return !c.usedAt; }).length;
   var sharedTotal = (S.shared||[]).length;
   var day0 = new Date(); day0.setHours(0,0,0,0);
   var sharedToday = (S.shared||[]).filter(function(a){ return Number(a.firstSeenAt||0) >= day0.getTime(); }).length;
@@ -530,7 +526,6 @@ function renderOverview(){
   h += stat("已封禁", blocked, "无法登录", blocked>0);
   h += stat("已绑设备", bound, "最多 1 台/账号");
   h += stat("7 天内到期", due.length, "需要续期的订阅", due.length>0);
-  h += stat("未用卡密", unusedCards, "卡密库余量");
   h += stat("共享账号池", sharedTotal, "今日新增 "+sharedToday+" · 汽车之家 "+(sharedPlat.autohome||0)+" · 懂车帝 "+(sharedPlat.dcd||0));
   h += '</div>';
   if(S.sharedErr) h += '<div class="err">共享账号池加载失败：'+esc(S.sharedErr)+'</div>';
@@ -706,39 +701,6 @@ function closeDrawer(){
   S.openUser = null;
   $("drawer").classList.remove("on");
   $("mask").classList.remove("on");
-}
-
-/* --- 卡密 --- */
-function renderCards(){
-  var h = '<div class="sect"><div class="sect-head"><h3>生成卡密</h3><span class="hint">用户可在客户端用卡密直接登录/续期</span></div>';
-  h += '<div class="card form">';
-  h += field("数量","cards-count","number","10","1 ~ 500");
-  h += field("有效期（天）","cards-days","number","365","从激活起算");
-  h += '<div class="field"><label>备注前缀</label><input id="cards-prefix" class="inp" placeholder="可留空"></div>';
-  h += '<div class="field full"><button class="btn primary" data-act="gen-cards">生成卡密</button></div>';
-  h += '</div></div>';
-
-  h += '<div class="sect"><div class="sect-head"><h3>卡密库</h3><span class="hint">'+S.cards.length+' 条，未用 '+S.cards.filter(function(c){return !c.usedAt;}).length+' 条</span>'+
-    '<div class="right"><button class="btn ghost sm" data-act="copy-unused">复制全部未用</button></div></div>';
-  h += '<div class="card" style="overflow:auto">';
-  if(!S.cards.length) h += '<div class="empty">还没有卡密</div>';
-  else {
-    h += '<table class="tbl"><thead><tr><th>卡密</th><th>天数</th><th>状态</th><th>创建时间</th><th></th></tr></thead><tbody>';
-    S.cards.slice().reverse().forEach(function(c){
-      var used = !!c.usedAt;
-      h += '<tr><td class="mono">'+esc(c.code)+'</td><td>'+(c.days||"—")+'</td>'+
-        '<td>'+(used ? '<span class="tag off">已使用</span>' : '<span class="tag on">未使用</span>')+'</td>'+
-        '<td>'+fmtDate(c.createdAt)+'</td>'+
-        '<td style="text-align:right"><button class="btn sm ghost" data-act="copy" data-t="'+esc(c.code)+'">复制</button></td></tr>';
-    });
-    h += '</tbody></table>';
-  }
-  h += '</div></div>';
-  $("view").innerHTML = h;
-}
-function field(label,id,type,ph,hint){
-  return '<div class="field"><label>'+label+'</label><input id="'+id+'" class="inp" type="'+(type||"text")+'" placeholder="'+(ph||"")+'">'+
-    (hint?'<div style="font-size:11.5px;color:var(--muted2);margin-top:5px">'+hint+'</div>':'')+'</div>';
 }
 
 /* --- 注册限额 --- */
@@ -942,7 +904,7 @@ var ACTIONS = {
     doLogin();
   },
   "logout": function(){
-    S.secret=""; sessionStorage.removeItem("gh.secret"); S.users=[]; S.cards=[]; S.limits=[]; S.policy=null; S.loadedAt=0;
+    S.secret=""; sessionStorage.removeItem("gh.secret"); S.users=[]; S.limits=[]; S.policy=null; S.loadedAt=0;
     S.shared=[]; S.sharedErr=""; S.sharedQ=""; S.sharedPlat="all"; S.sharedPage=1;
     closeDrawer(); showLogin("");
   },
@@ -1038,21 +1000,6 @@ var ACTIONS = {
     });
   },
   "copy": function(el){ copyText(el.getAttribute("data-t")); },
-  "copy-unused": function(){
-    var codes = S.cards.filter(function(c){ return !c.usedAt; }).map(function(c){ return c.code; });
-    if(!codes.length){ toast("没有未使用的卡密","bad"); return; }
-    copyText(codes.join("\n"));
-  },
-  "gen-cards": function(el){
-    var count = Number(($("cards-count").value||"10").trim());
-    var days = Number(($("cards-days").value||"365").trim());
-    var prefix = ($("cards-prefix").value||"").trim();
-    btnBusy(el,true);
-    request("genCards",{count:count, days:days, prefix:prefix, plan:"pro"}).then(function(d){
-      toast("已生成 "+(d.count||count)+" 个卡密","ok");
-      return request("listCards").then(function(x){ S.cards = x.cards||[]; renderCards(); });
-    }).catch(function(e){ toast(e.message,"bad"); }).then(function(){ btnBusy(el,false); });
-  },
   "reset-limit": function(el){
     var key = el.getAttribute("data-key");
     confirmBox("重置限额","重置后该设备/IP 可以重新注册 3 个账号。",false).then(function(ok){
