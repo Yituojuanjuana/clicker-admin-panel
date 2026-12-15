@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow">
 <title>官鸿传媒助手 · 管理面板</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -130,7 +129,6 @@ main{min-width:0;display:flex;flex-direction:column}
 .fb{height:22px;padding:0 7px;border-radius:6px;font-size:11px;display:inline-flex;align-items:center;gap:3px;background:#f4f6fb;color:#98a1b2;border:1px solid transparent}
 .fb.on{background:var(--ok-weak);color:#15803d;border-color:#cdeed9}
 .fb.exp{background:var(--warn-weak);color:#b45309;border-color:#f6e2bf}
-.fb i{font-style:normal;font-variant-numeric:tabular-nums}
 .urow .go{color:var(--muted2);font-size:16px}
 .batchbar{position:sticky;bottom:18px;margin:14px auto 0;display:flex;gap:10px;align-items:center;background:#0f172a;color:#e2e8f0;border-radius:13px;padding:10px 14px;box-shadow:0 14px 34px rgba(15,23,42,.28);width:fit-content;max-width:100%;flex-wrap:wrap}
 .batchbar select{height:34px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;padding:0 8px}
@@ -168,6 +166,15 @@ main{min-width:0;display:flex;flex-direction:column}
 .tbl td{padding:11px 16px;border-bottom:1px solid var(--line2);vertical-align:middle}
 .tbl tr:last-child td{border-bottom:none}
 .tbl .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;letter-spacing:.2px}
+.shared-tbl{display:block}
+.shared-cards{display:none}
+.scard{padding:12px 14px;border-top:1px solid var(--line2)}
+.scard:first-child{border-top:none}
+.scard .top{display:flex;align-items:center;gap:8px}
+.scard .top .nm{font-weight:500;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scard .meta{font-size:12px;color:var(--muted);margin-top:4px;word-break:break-all}
+.scard .ops{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.pager{display:flex;align-items:center;gap:10px;justify-content:center;padding:12px;font-size:12.5px;color:var(--muted)}
 .form{padding:18px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .form .field{margin:0}
 .form .full{grid-column:1/-1}
@@ -198,35 +205,19 @@ main{min-width:0;display:flex;flex-direction:column}
   #app{grid-template-columns:1fr}
   #side{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;flex-direction:row;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:2px;z-index:30;border-top:1px solid rgba(255,255,255,.08)}
   .brand,.nav-foot{display:none}
-  .nav-item{flex:1;flex-direction:column;gap:3px;padding:8px 2px;min-height:48px;font-size:11.5px;border-radius:9px;justify-content:center}
-  .nav-item .ic{font-size:17px}
+  .nav-item{flex:1;flex-direction:column;gap:3px;padding:7px 2px;font-size:11px;border-radius:9px;justify-content:center}
+  .nav-item .ic{font-size:16px}
   .nav-item .cnt{position:absolute;transform:translate(14px,-10px);margin:0;font-size:10px}
-  #topbar{position:sticky;top:0;z-index:20;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 16px 10px}
+  #topbar{padding:14px 16px 10px}
   #topbar h2{font-size:17px}
-  #view{padding:0 14px calc(104px + env(safe-area-inset-bottom))}
+  #view{padding:0 16px 96px}
   #drawer{width:100%}
-  /* 用户行：两行网格，订阅徽章整行铺开，手机上也看得到剩余天数 */
-  .urow{display:grid;grid-template-columns:24px 36px minmax(0,1fr) auto;
-    grid-template-areas:"cb ava nm go" "fb fb fb fb";gap:6px 10px;padding:12px 12px 11px}
-  .urow>*:nth-child(1){grid-area:cb}
-  .urow>*:nth-child(2){grid-area:ava}
-  .urow>*:nth-child(3){grid-area:nm;min-width:0}
-  .urow>*:nth-child(4){grid-area:fb;min-width:0}
-  .urow>*:nth-child(5){grid-area:go;align-self:center}
-  .urow .fbadges{display:flex;flex-wrap:wrap;gap:5px}
-  .urow .fb{height:24px;padding:0 8px;font-size:12px;border-radius:7px}
-  .urow .meta{font-size:12px;gap:6px}
-  .urow .nm{font-size:14px}
-  .urow .cb{width:19px;height:19px}
+  .urow{grid-template-columns:24px 34px 1fr auto;gap:9px;padding:11px 12px}
+  .urow .fbadges{display:none}
   .stats{grid-template-columns:repeat(2,1fr);gap:9px}
   .stat .v{font-size:22px}
-  /* 抽屉里的表格横向可滚，不挤成一条缝 */
-  table.tbl{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
-  .btn{min-height:42px}
-  .inp{height:46px}
-  .urow .go{font-size:18px;padding:6px 2px}
-  .search{max-width:none}
-  .batchbar{bottom:calc(74px + env(safe-area-inset-bottom));width:calc(100% - 20px);justify-content:center}
+  .shared-tbl{display:none}
+  .shared-cards{display:block}
 }
 </style>
 </head>
@@ -267,6 +258,7 @@ main{min-width:0;display:flex;flex-direction:column}
     <button class="nav-item" data-act="nav" data-view="cards"><span class="ic">◫</span>卡密</button>
     <button class="nav-item" data-act="nav" data-view="limits"><span class="ic">⚑</span>注册限额</button>
     <button class="nav-item" data-act="nav" data-view="policy"><span class="ic">⟳</span>更新策略</button>
+    <button class="nav-item" data-act="nav" data-view="shared"><span class="ic">☁</span>共享账号池<span class="cnt" id="nav-shared">0</span></button>
     <div class="nav-foot">
       <div id="foot-ip">IP：—</div>
       <div style="margin-top:6px"><a href="javascript:void 0" data-act="logout" style="color:#7c8aa3">退出登录</a></div>
@@ -306,7 +298,8 @@ var S = {
   base: localStorage.getItem("gh.base") || DEFAULT_BASE,
   secret: sessionStorage.getItem("gh.secret") || "",
   view: "overview",
-  users: [], cards: [], limits: [], policy: null,
+  users: [], cards: [], limits: [], policy: null, shared: [],
+  sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
   loadedAt: 0, busy: false, ip: ""
 };
@@ -469,11 +462,24 @@ function loadAll(){
     request("listUsers").then(function(d){ S.users = d.users || []; }).catch(swallow),
     request("listCards").then(function(d){ S.cards = d.cards || []; }).catch(swallow),
     request("listRegLimits").then(function(d){ S.limits = d.limits || []; }).catch(swallow),
-    request("getUpdatePolicy").then(function(d){ S.policy = d.policy || null; }).catch(swallow)
+    request("getUpdatePolicy").then(function(d){ S.policy = d.policy || null; }).catch(swallow),
+    loadShared()
   ]).then(function(){
     S.loadedAt = Date.now();
     $("nav-users").textContent = S.users.length;
+    if($("nav-shared")) $("nav-shared").textContent = S.shared.length;
     render();
+  });
+}
+// 共享账号池单独加载：失败不再静默吞掉，记到 S.sharedErr，由 renderShared 显示「加载失败 + 原因 + 重试」。
+function loadShared(){
+  return request("listSharedAccounts").then(function(d){
+    S.shared = d.accounts || [];
+    S.sharedErr = "";
+  }).catch(function(e){
+    S.shared = [];
+    S.sharedErr = (e && e.message) || "加载失败";
+    if(e && (e.code===403 || e.code===429)) toast(e.message,"bad");
   });
 }
 function swallow(e){
@@ -483,7 +489,7 @@ function swallow(e){
 
 /* ---------- 渲染 ---------- */
 function render(){
-  var titles = {overview:"概览", users:"用户", cards:"卡密", limits:"注册限额", policy:"更新策略"};
+  var titles = {overview:"概览", users:"用户", cards:"卡密", limits:"注册限额", policy:"更新策略", shared:"共享账号池"};
   $("ttl").textContent = titles[S.view] || "";
   $("tsub").textContent = S.loadedAt ? ("更新于 "+fmtDT(S.loadedAt)) : "加载中…";
   document.querySelectorAll(".nav-item").forEach(function(b){
@@ -495,6 +501,7 @@ function render(){
   else if(S.view==="cards") renderCards();
   else if(S.view==="limits") renderLimits();
   else if(S.view==="policy") renderPolicy();
+  else if(S.view==="shared") renderShared();
 }
 
 /* --- 概览 --- */
@@ -512,6 +519,11 @@ function renderOverview(){
   });
   due.sort(function(a,b){ return a.d.daysLeft-b.d.daysLeft; });
   var unusedCards = S.cards.filter(function(c){ return !c.usedAt; }).length;
+  var sharedTotal = (S.shared||[]).length;
+  var day0 = new Date(); day0.setHours(0,0,0,0);
+  var sharedToday = (S.shared||[]).filter(function(a){ return Number(a.firstSeenAt||0) >= day0.getTime(); }).length;
+  var sharedPlat = {};
+  (S.shared||[]).forEach(function(a){ var k=String(a.platform||"other"); sharedPlat[k]=(sharedPlat[k]||0)+1; });
 
   var h = '<div class="stats">';
   h += stat("账号总数", S.users.length, "注册用户");
@@ -519,7 +531,9 @@ function renderOverview(){
   h += stat("已绑设备", bound, "最多 1 台/账号");
   h += stat("7 天内到期", due.length, "需要续期的订阅", due.length>0);
   h += stat("未用卡密", unusedCards, "卡密库余量");
+  h += stat("共享账号池", sharedTotal, "今日新增 "+sharedToday+" · 汽车之家 "+(sharedPlat.autohome||0)+" · 懂车帝 "+(sharedPlat.dcd||0));
   h += '</div>';
+  if(S.sharedErr) h += '<div class="err">共享账号池加载失败：'+esc(S.sharedErr)+'</div>';
 
   h += '<div class="sect"><div class="sect-head"><h3>即将到期的订阅</h3><span class="hint">7 天内，按紧急程度排序</span></div>';
   h += '<div class="card due-list">';
@@ -591,11 +605,7 @@ function renderUserRows(){
       var fbs = FEATURES.map(function(f){
         var d = feat(u,f.key);
         var cls = d.allowed ? "on" : (d.enabled ? "exp" : "");
-        var txt = "";
-        if(d.allowed){ txt = d.permanent ? "永久" : ("剩 "+(d.daysLeft===null||d.daysLeft===undefined?0:d.daysLeft)+" 天"); }
-        else if(d.enabled){ txt = "已过期"; }
-        var tt = f.label + (txt ? " · " + txt : " · 未开通");
-        return '<span class="fb '+cls+'" title="'+esc(tt)+'">'+f.ic+(txt?'<i>'+esc(txt)+'</i>':'')+'</span>';
+        return '<span class="fb '+cls+'" title="'+f.label+'">'+f.ic+'</span>';
       }).join("");
       var meta = [];
       meta.push('<span>ID '+esc(maskId(u.id))+'</span>');
@@ -767,6 +777,129 @@ function renderPolicy(){
   $("view").innerHTML = h;
 }
 
+function sharedPlatName(p){ return p==="autohome" ? "汽车之家" : (p==="dcd" ? "懂车帝" : (p||"-")); }
+function sharedNick(a){
+  var n=String(a.nick||""), u=String(a.uid||"");
+  if(!n || n===u || /^[0-9a-f]{24,}$/i.test(n)) return "—";
+  return n;
+}
+function maskCookie(ck){
+  ck = String(ck||"");
+  if(!ck) return "—";
+  if(ck.length<=10) return ck.slice(0,2)+"…";
+  return ck.slice(0,4)+"…"+ck.slice(-4);
+}
+
+function renderShared(){
+  var list = S.shared || [];
+  var h = '<div class="sect"><div class="sect-head"><h3>共享账号池</h3><span class="hint">所有客户端已登录过的账号会自动上传到这里（只读汇总）</span></div>';
+  if(S.sharedErr){
+    h += '<div class="err">共享账号池加载失败：'+esc(S.sharedErr)+' <button class="btn sm ghost" data-act="reload-shared">重试</button></div></div>';
+    $("view").innerHTML = h; return;
+  }
+  if(!list.length){
+    h += '<div class="card"><div class="empty">还没有客户端上传账号</div></div></div>';
+    $("view").innerHTML = h; return;
+  }
+  var q = String(S.sharedQ||"").trim().toLowerCase();
+  var plat = S.sharedPlat || "all";
+  var filtered = list.filter(function(a){
+    if(plat!=="all" && String(a.platform||"")!==plat) return false;
+    if(q){
+      var hay = (String(a.nick||"")+" "+String(a.uid||"")).toLowerCase();
+      if(hay.indexOf(q)<0) return false;
+    }
+    return true;
+  });
+  var pageSize = 20;
+  var pages = Math.max(1, Math.ceil(filtered.length/pageSize));
+  var page = Math.min(Math.max(1, S.sharedPage||1), pages);
+  S.sharedPage = page;
+  var rows = filtered.slice((page-1)*pageSize, page*pageSize);
+
+  h += '<div class="toolbar"><div class="search"><span class="i">⌕</span><input id="shared-q" placeholder="搜索昵称 / UID" value="'+esc(S.sharedQ||"")+'"></div>';
+  h += '<div class="chips">'+[["all","全部"],["autohome","汽车之家"],["dcd","懂车帝"]].map(function(c){
+    return '<button class="chip'+(plat===c[0]?" on":"")+'" data-act="shared-plat" data-v="'+c[0]+'">'+c[1]+'</button>';
+  }).join("")+'</div>';
+  h += '<span class="hint" style="margin-left:auto;font-size:12px;color:var(--muted2)">共 '+filtered.length+' 条'+(filtered.length===list.length?'':' / 全部 '+list.length)+'</span></div>';
+
+  if(!filtered.length){
+    h += '<div class="card"><div class="empty">没有符合筛选条件的账号</div></div></div>';
+    $("view").innerHTML = h; bindSharedSearch(); return;
+  }
+
+  h += '<div class="card shared-tbl" style="overflow:auto"><table class="tbl"><thead><tr><th>平台</th><th>UID</th><th>昵称</th><th>状态</th><th>来源</th><th>更新时间</th><th>Cookie</th><th></th></tr></thead><tbody>';
+  rows.forEach(function(a){
+    var banned = String(a.ban||"")==="已禁言";
+    var ck = String(a.cookie||"");
+    h += '<tr><td>'+esc(sharedPlatName(a.platform))+'</td>'
+      + '<td class="mono">'+esc(a.uid||"-")+'</td>'
+      + '<td>'+esc(sharedNick(a))+'</td>'
+      + '<td>'+(banned?'<span style="color:#dc2626">已禁言</span>':'正常')+'</td>'
+      + '<td>'+esc(a.source||"client")+'</td>'
+      + '<td>'+fmtDT(a.updatedAt)+'</td>'
+      + '<td class="mono">'+esc(maskCookie(ck))+'</td>'
+      + '<td style="text-align:right;white-space:nowrap"><button class="btn sm ghost" data-act="open-shared" data-id="'+esc(a.id||"")+'">详情</button> '
+      + '<button class="btn sm ghost" data-act="delete-shared" data-id="'+esc(a.id||"")+'">删除</button></td></tr>';
+  });
+  h += '</tbody></table></div>';
+
+  h += '<div class="card shared-cards">';
+  rows.forEach(function(a){
+    var banned = String(a.ban||"")==="已禁言";
+    h += '<div class="scard"><div class="top"><span class="tag '+(a.platform==="autohome"?"on":"")+'">'+esc(sharedPlatName(a.platform))+'</span>'
+      + '<span class="nm">'+esc(sharedNick(a))+'</span>'
+      + (banned?'<span class="tag bad">已禁言</span>':'')+'</div>'
+      + '<div class="meta">UID：'+esc(a.uid||"—")+' · 更新：'+fmtDT(a.updatedAt)+' · Cookie：'+esc(maskCookie(a.cookie))+'</div>'
+      + '<div class="ops"><button class="btn sm ghost" data-act="open-shared" data-id="'+esc(a.id||"")+'">详情</button>'
+      + '<button class="btn sm ghost" data-act="delete-shared" data-id="'+esc(a.id||"")+'">删除</button></div></div>';
+  });
+  h += '</div>';
+
+  if(pages>1){
+    h += '<div class="pager"><button class="btn sm ghost" data-act="shared-page" data-p="'+(page-1)+'"'+(page<=1?' disabled':'')+'>上一页</button>'
+      + '<span>第 '+page+' / '+pages+' 页</span>'
+      + '<button class="btn sm ghost" data-act="shared-page" data-p="'+(page+1)+'"'+(page>=pages?' disabled':'')+'>下一页</button></div>';
+  }
+  h += '</div>';
+  $("view").innerHTML = h;
+  bindSharedSearch();
+}
+function bindSharedSearch(){
+  var el = $("shared-q");
+  if(!el) return;
+  el.addEventListener("input", function(e){
+    S.sharedQ = e.target.value; S.sharedPage = 1; renderShared();
+    var n = $("shared-q"); if(n){ try{ n.focus(); n.setSelectionRange(n.value.length, n.value.length); }catch(_){} }
+  });
+}
+function openShared(id){
+  var a = null;
+  (S.shared||[]).forEach(function(x){ if(x.id===id) a = x; });
+  if(!a) return;
+  var d = $("drawer");
+  var banned = String(a.ban||"")==="已禁言";
+  var h = '<div class="dr-head"><div style="min-width:0"><h3>'+esc(sharedNick(a))+'</h3><div class="id">'+esc(a.id||"")+'</div></div>'+
+    '<button class="dr-close" data-act="close-drawer">×</button></div>';
+  h += '<div class="dr-body">';
+  h += '<div class="card kv" style="border:1px solid var(--line2);box-shadow:none;margin-bottom:14px">';
+  h += kv("平台", sharedPlatName(a.platform));
+  h += kv("UID", a.uid||"—");
+  h += kv("昵称", sharedNick(a));
+  h += kv("状态", banned?"已禁言":"正常");
+  h += kv("来源", a.source||"client");
+  h += kv("首次发现", fmtDT(a.firstSeenAt));
+  h += kv("最近更新", fmtDT(a.updatedAt));
+  h += '</div>';
+  h += '<div class="sect-head" style="margin-bottom:6px"><h3 style="font-size:13px">Cookie</h3><span class="hint">敏感信息，请勿外传</span></div>';
+  h += '<textarea class="inp" readonly style="width:100%;min-height:110px;word-break:break-all">'+esc(String(a.cookie||""))+'</textarea>';
+  h += '<div style="margin-top:10px"><button class="btn sm ghost" data-act="copy-shared" data-id="'+esc(a.id||"")+'">复制 Cookie</button></div>';
+  h += '</div>';
+  d.innerHTML = h;
+  d.classList.add("on");
+  $("mask").classList.add("on");
+}
+
 /* ---------- 动作 ---------- */
 function currentUser(){ return S.users.filter(function(x){ return x.id===S.openUser; })[0]; }
 
@@ -810,6 +943,7 @@ var ACTIONS = {
   },
   "logout": function(){
     S.secret=""; sessionStorage.removeItem("gh.secret"); S.users=[]; S.cards=[]; S.limits=[]; S.policy=null; S.loadedAt=0;
+    S.shared=[]; S.sharedErr=""; S.sharedQ=""; S.sharedPlat="all"; S.sharedPage=1;
     closeDrawer(); showLogin("");
   },
   "nav": function(el){
@@ -878,6 +1012,30 @@ var ACTIONS = {
       S.sel = {};
       return loadUsersOnly();
     }).catch(function(e){ toast(e.message,"bad"); }).then(function(){ btnBusy(el,false); });
+  },
+  "delete-shared": function(el){
+    var id = el.getAttribute("data-id");
+    if(!id) return;
+    confirmBox("删除共享账号","删除后该账号将从共享账号池移除（不影响客户端本地账号）。",true).then(function(ok){
+      if(!ok) return;
+      request("deleteSharedAccount",{id:id}).then(function(){ toast("已删除","ok"); closeDrawer(); return loadShared().then(function(){ if($("nav-shared")) $("nav-shared").textContent=S.shared.length; renderShared(); }); })
+        .catch(function(e){ toast(e.message,"bad"); });
+    });
+  },
+  "reload-shared": function(el){
+    btnBusy(el, true);
+    loadShared().then(function(){ renderShared(); btnBusy(el, false); });
+  },
+  "shared-plat": function(el){ S.sharedPlat = el.getAttribute("data-v")||"all"; S.sharedPage = 1; renderShared(); },
+  "shared-page": function(el){ var p = Number(el.getAttribute("data-p")); if(!isNaN(p) && p>=1){ S.sharedPage = p; renderShared(); } },
+  "open-shared": function(el){ openShared(el.getAttribute("data-id")); },
+  "copy-shared": function(el){
+    var id = el.getAttribute("data-id");
+    var a = null; (S.shared||[]).forEach(function(x){ if(x.id===id) a = x; });
+    if(!a) return;
+    confirmBox("复制 Cookie","确定复制该共享账号的 Cookie 到剪贴板吗？",false).then(function(ok){
+      if(ok) copyText(String(a.cookie||""));
+    });
   },
   "copy": function(el){ copyText(el.getAttribute("data-t")); },
   "copy-unused": function(){
