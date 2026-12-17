@@ -753,8 +753,62 @@ function maskCookie(ck){
   return ck.slice(0,4)+"…"+ck.slice(-4);
 }
 
+function sharedCommentLabel(a){
+  if(String(a.platform||"")!=="dcd") return {text:"—", color:""};
+  var s = String(a.commentOK||"");
+  if(s==="评论可展示") return {text:"可展示", color:"color:#16a34a"};
+  if(s==="评论被隐藏") return {text:"不可展示", color:"color:#dc2626"};
+  if(s==="待验证" || !s) return {text:"待验证", color:"color:#d97706"};
+  return {text:s, color:""};
+}
+function sharedCookieKey(a){
+  var ck = String(a.cookie||"");
+  if(ck) return "ck:"+ck;
+  return "id:"+String(a.platform||"")+":"+String(a.uid||"")+":"+String(a.id||"");
+}
+function sharedScore(a){
+  var s = 0;
+  if(String(a.ownerName||a.ownerId||"")) s += 100;
+  if(String(a.commentOK||"")) s += 40;
+  if(String(a.commentWhy||"")) s += 20;
+  if(sharedNick(a)!=="—") s += 50;
+  if(!/^[0-9a-f]{24,}$/i.test(String(a.uid||""))) s += 30;
+  s += Math.min(9, Math.floor(Number(a.updatedAt||0)/1e12));
+  return s;
+}
+function dedupeShared(list){
+  var map = {};
+  var order = [];
+  (list||[]).forEach(function(a){
+    var k = sharedCookieKey(a);
+    var cur = map[k];
+    if(!cur){ map[k] = a; order.push(k); return; }
+    if(sharedScore(a) > sharedScore(cur)) map[k] = a;
+  });
+  var out = order.map(function(k){ return map[k]; });
+  return {list: out, dupCount: Math.max(0, (list||[]).length - out.length)};
+}
+function duplicateGroups(list){
+  var map = {};
+  (list||[]).forEach(function(a){
+    var k = sharedCookieKey(a);
+    if(!map[k]) map[k] = [];
+    map[k].push(a);
+  });
+  var groups = [];
+  Object.keys(map).forEach(function(k){
+    var arr = map[k];
+    if(arr.length < 2) return;
+    arr.sort(function(x,y){ return sharedScore(y)-sharedScore(x); });
+    groups.push({keep: arr[0], dups: arr.slice(1)});
+  });
+  return groups;
+}
+
 function renderShared(){
-  var list = S.shared || [];
+  var rawList = S.shared || [];
+  var ded = dedupeShared(rawList);
+  var list = ded.list;
   var h = '<div class="sect"><div class="sect-head"><h3>共享账号池</h3><span class="hint">所有客户端已登录过的账号会自动上传到这里（只读汇总）</span></div>';
   if(S.sharedErr){
     h += '<div class="err">共享账号池加载失败：'+esc(S.sharedErr)+' <button class="btn sm ghost" data-act="reload-shared">重试</button></div></div>';
@@ -784,14 +838,15 @@ function renderShared(){
   h += '<div class="chips">'+[["all","全部"],["autohome","汽车之家"],["dcd","懂车帝"]].map(function(c){
     return '<button class="chip'+(plat===c[0]?" on":"")+'" data-act="shared-plat" data-v="'+c[0]+'">'+c[1]+'</button>';
   }).join("")+'</div>';
-  h += '<span class="hint" style="margin-left:auto;font-size:12px;color:var(--muted2)">共 '+filtered.length+' 条'+(filtered.length===list.length?'':' / 全部 '+list.length)+'</span></div>';
+  h += '<span class="hint" style="margin-left:auto;font-size:12px;color:var(--muted2)">共 '+filtered.length+' 条 / 去重后 '+list.length+' 条（原始 '+rawList.length+' 条，重复 '+ded.dupCount+' 条）</span>'+
+    '<button class="btn sm ghost" data-act="dedupe-shared" style="margin-left:8px">清理重复</button></div>';
 
   if(!filtered.length){
     h += '<div class="card"><div class="empty">没有符合筛选条件的账号</div></div></div>';
     $("view").innerHTML = h; bindSharedSearch(); return;
   }
 
-  h += '<div class="card shared-tbl" style="overflow:auto"><table class="tbl"><thead><tr><th>平台</th><th>UID</th><th>昵称</th><th>状态</th><th>来源</th><th>更新时间</th><th>Cookie</th><th></th></tr></thead><tbody>';
+  h += '<div class="card shared-tbl" style="overflow:auto"><table class="tbl"><thead><tr><th>平台</th><th>UID</th><th>昵称</th><th>状态</th><th>是否可展示评论</th><th>来源</th><th>更新时间</th><th>Cookie</th><th></th></tr></thead><tbody>';
   rows.forEach(function(a){
     var banned = String(a.ban||"")==="已禁言";
     var ck = String(a.cookie||"");
@@ -799,6 +854,7 @@ function renderShared(){
       + '<td class="mono">'+esc(a.uid||"-")+'</td>'
       + '<td>'+esc(sharedNick(a))+'</td>'
       + '<td>'+(banned?'<span style="color:#dc2626">已禁言</span>':'正常')+'</td>'
+      + (function(){ var cl=sharedCommentLabel(a); return '<td style="'+(cl.color||"")+'" title="'+esc(a.commentWhy||"")+'">'+esc(cl.text)+'</td>'; })()
       + '<td>'+esc(a.source||"client")+'</td>'
       + '<td>'+fmtDT(a.updatedAt)+'</td>'
       + '<td class="mono">'+esc(maskCookie(ck))+'</td>'
@@ -813,7 +869,7 @@ function renderShared(){
     h += '<div class="scard"><div class="top"><span class="tag '+(a.platform==="autohome"?"on":"")+'">'+esc(sharedPlatName(a.platform))+'</span>'
       + '<span class="nm">'+esc(sharedNick(a))+'</span>'
       + (banned?'<span class="tag bad">已禁言</span>':'')+'</div>'
-      + '<div class="meta">UID：'+esc(a.uid||"—")+' · 更新：'+fmtDT(a.updatedAt)+' · Cookie：'+esc(maskCookie(a.cookie))+'</div>'
+      + '<div class="meta">UID：'+esc(a.uid||"—")+' · 评论：'+esc(sharedCommentLabel(a).text)+' · 更新：'+fmtDT(a.updatedAt)+' · Cookie：'+esc(maskCookie(a.cookie))+'</div>'
       + '<div class="ops"><button class="btn sm ghost" data-act="open-shared" data-id="'+esc(a.id||"")+'">详情</button>'
       + '<button class="btn sm ghost" data-act="delete-shared" data-id="'+esc(a.id||"")+'">删除</button></div></div>';
   });
@@ -850,6 +906,7 @@ function openShared(id){
   h += kv("UID", a.uid||"—");
   h += kv("昵称", sharedNick(a));
   h += kv("状态", banned?"已禁言":"正常");
+  h += kv("是否可展示评论", sharedCommentLabel(a).text + (String(a.commentWhy||"") ? "（"+String(a.commentWhy||"")+"）" : ""));
   h += kv("来源", a.source||"client");
   h += kv("首次发现", fmtDT(a.firstSeenAt));
   h += kv("最近更新", fmtDT(a.updatedAt));
@@ -983,6 +1040,28 @@ var ACTIONS = {
       if(!ok) return;
       request("deleteSharedAccount",{id:id}).then(function(){ toast("已删除","ok"); closeDrawer(); return loadShared().then(function(){ if($("nav-shared")) $("nav-shared").textContent=S.shared.length; renderShared(); }); })
         .catch(function(e){ toast(e.message,"bad"); });
+    });
+  },
+  "dedupe-shared": function(el){
+    var groups = duplicateGroups(S.shared||[]);
+    var ids = [];
+    groups.forEach(function(g){
+      (g.dups||[]).forEach(function(a){ if(a && a.id) ids.push(a.id); });
+    });
+    if(!ids.length){ toast("没有重复账号","ok"); return; }
+    confirmBox("清理重复账号","将删除 "+ids.length+" 条重复记录（每个 Cookie 只保留信息最完整的一条），是否继续？",true).then(function(ok){
+      if(!ok) return;
+      btnBusy(el, true);
+      var i = 0;
+      function next(){
+        if(i >= ids.length){
+          toast("已清理 "+ids.length+" 条重复记录","ok");
+          return loadShared().then(function(){ if($("nav-shared")) $("nav-shared").textContent=S.shared.length; renderShared(); btnBusy(el,false); });
+        }
+        var id = ids[i++];
+        request("deleteSharedAccount",{id:id}).then(next).catch(function(e){ toast(e.message,"bad"); btnBusy(el,false); });
+      }
+      next();
     });
   },
   "reload-shared": function(el){
