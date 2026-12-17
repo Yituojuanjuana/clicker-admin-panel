@@ -756,8 +756,8 @@ function maskCookie(ck){
 function sharedCommentLabel(a){
   if(String(a.platform||"")!=="dcd") return {text:"—", color:""};
   var s = String(a.commentOK||"");
-  if(s==="评论可展示") return {text:"可展示", color:"color:#16a34a"};
-  if(s==="评论被隐藏") return {text:"不可展示", color:"color:#dc2626"};
+  if(s==="评论可展示" || s==="可评论") return {text:"可展示", color:"color:#16a34a"};
+  if(s==="评论被隐藏" || s==="不可评论") return {text:"不可展示", color:"color:#dc2626"};
   if(s==="待验证" || !s) return {text:"待验证", color:"color:#d97706"};
   return {text:s, color:""};
 }
