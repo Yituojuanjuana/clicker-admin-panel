@@ -607,7 +607,8 @@ function renderUserRows(){
       meta.push('<span>ID '+esc(maskId(u.id))+'</span>');
       meta.push('<span>设备 '+(u.machineCount||0)+'/1</span>');
       if(u.createdAt) meta.push('<span>注册 '+fmtDate(u.createdAt)+'</span>');
-      if(!u.lastLoginAt) meta.push('<span>从未登录</span>');
+      if(!u.lastLoginAt && !u.lastSeenAt) meta.push('<span>从未登录</span>');
+      else if(!u.lastLoginAt) meta.push('<span>在线活跃</span>');
       var tags = "";
       if(u.blocked) tags += '<span class="tag bad">已封禁</span>';
       else if(!af.length) tags += '<span class="tag off">无订阅</span>';
@@ -657,7 +658,7 @@ function openUser(id){
 
   h += '<div class="card kv" style="border:1px solid var(--line2);box-shadow:none;margin-bottom:16px">';
   h += kv("注册时间", fmtDate(u.createdAt));
-  h += kv("最近登录", u.lastLoginAt ? fmtDT(u.lastLoginAt) : "从未登录");
+  h += kv("最近登录", u.lastLoginAt ? fmtDT(u.lastLoginAt) : (u.lastSeenAt ? "未正式登录（最近在线 "+fmtDT(u.lastSeenAt)+"）" : "从未登录"));
   h += kv("最近在线", u.lastSeenAt ? fmtDT(u.lastSeenAt) : "—");
   h += kv("登录次数", (u.loginCount || 0) + " 次");
   h += kv("设备绑定", (u.machineCount||0)+" / "+(u.maxDevices||1)+((u.deviceInfo && u.deviceInfo.hostname) ? "（"+u.deviceInfo.hostname+"）" : ""));
