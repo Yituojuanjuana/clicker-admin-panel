@@ -276,6 +276,16 @@ body.nav-collapsed .nav-item:hover::after{
   body.nav-collapsed #side{padding:20px 10px}
 }
 
+/* 改进清单：桌面三列（头像 / 正文 / 操作）。.urow 的 5 列网格是给用户表的（多一个勾选框列、两个徽章列），
+   .urow.il 只有 3 个子元素，沿用 5 列会把 1.4fr 的正文列塞进第 2 列的 40px 里，标题被挤没、状态竖排 */
+.urow.il{grid-template-columns:36px minmax(0,1fr) auto;gap:14px;align-items:start;padding:14px 16px}
+.urow.il .il-main{min-width:0}
+.urow.il .nm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;line-height:1.5}
+.urow.il .nm .txt{white-space:normal;word-break:break-word}
+.urow.il .meta{margin-top:4px;line-height:1.55;word-break:break-word}
+.urow.il .ops{display:flex;gap:8px;align-items:center;white-space:nowrap}
+.urow.il .lbl{font-weight:600;color:#475569}
+
 /* 移动端：改进清单卡片式布局（桌面网格在窄屏会把徽章和动作按钮挤到文字上） */
 @media (max-width:860px){
   .sect-head{flex-wrap:wrap;align-items:flex-start}
