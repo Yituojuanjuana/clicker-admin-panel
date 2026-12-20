@@ -259,6 +259,7 @@ main{min-width:0;display:flex;flex-direction:column}
     <button class="nav-item" data-act="nav" data-view="limits"><span class="ic">⚑</span>注册限额</button>
     <button class="nav-item" data-act="nav" data-view="policy"><span class="ic">⟳</span>更新策略</button>
     <button class="nav-item" data-act="nav" data-view="shared"><span class="ic">☁</span>共享账号池<span class="cnt" id="nav-shared">0</span></button>
+    <button class="nav-item" data-act="nav" data-view="improve"><span class="ic">✎</span>改进清单<span class="cnt" id="nav-improve">0</span></button>
     <div class="nav-foot">
       <div id="foot-ip">IP：—</div>
       <div style="margin-top:6px"><a href="javascript:void 0" data-act="logout" style="color:#7c8aa3">退出登录</a></div>
@@ -299,6 +300,7 @@ var S = {
   secret: sessionStorage.getItem("gh.secret") || "",
   view: "overview",
   users: [], limits: [], policy: null, shared: [],
+  improve: null,
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
   loadedAt: 0, busy: false, ip: ""
@@ -462,13 +464,19 @@ function loadAll(){
     request("listUsers").then(function(d){ S.users = d.users || []; }).catch(swallow),
     request("listRegLimits").then(function(d){ S.limits = d.limits || []; }).catch(swallow),
     request("getUpdatePolicy").then(function(d){ S.policy = d.policy || null; }).catch(swallow),
+    request("listImprovements").then(function(d){ S.improve = d.list || null; }).catch(swallow),
     loadShared()
   ]).then(function(){
     S.loadedAt = Date.now();
     $("nav-users").textContent = S.users.length;
     if($("nav-shared")) $("nav-shared").textContent = S.shared.length;
+    updateImproveBadge();
     render();
   });
+}
+function updateImproveBadge(){
+  var b = $("nav-improve");
+  if(b && S.improve) b.textContent = (S.improve.pending||[]).length;
 }
 // 共享账号池单独加载：失败不再静默吞掉，记到 S.sharedErr，由 renderShared 显示「加载失败 + 原因 + 重试」。
 function loadShared(){
@@ -488,7 +496,7 @@ function swallow(e){
 
 /* ---------- 渲染 ---------- */
 function render(){
-  var titles = {overview:"概览", users:"用户", limits:"注册限额", policy:"更新策略", shared:"共享账号池"};
+  var titles = {overview:"概览", users:"用户", limits:"注册限额", policy:"更新策略", shared:"共享账号池", improve:"改进清单"};
   $("ttl").textContent = titles[S.view] || "";
   $("tsub").textContent = S.loadedAt ? ("更新于 "+fmtDT(S.loadedAt)) : "加载中…";
   document.querySelectorAll(".nav-item").forEach(function(b){
@@ -500,6 +508,68 @@ function render(){
   else if(S.view==="limits") renderLimits();
   else if(S.view==="policy") renderPolicy();
   else if(S.view==="shared") renderShared();
+  else if(S.view==="improve") renderImprove();
+}
+
+/* --- 改进清单 --- */
+var IMPROVE_STATUS = {todo:{t:"待处理",c:"tag on"}, doing:{t:"进行中",c:"tag warn"}, done:{t:"已完成",c:"tag off"}, failed:{t:"未通过",c:"tag bad"}};
+function renderImprove(){
+  var il = S.improve;
+  if(!il){ $("view").innerHTML = '<div class="err">改进清单加载失败 <button class="btn sm ghost" data-act="reload-improve">重试</button></div>'; return; }
+  var pending = il.pending||[], next = il.next||[];
+  var h = '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">控制 DSH 20:00 实现任务收尾时的行为</span></div>';
+  h += '<div class="card form">';
+  h += '<div class="field full"><label class="switch"><input type="checkbox" id="il-auto" '+(il.config.autoPublish?"checked":"")+'><span class="track"></span><span>验收通过后自动发布新版本并合并到 GitHub（关闭则只出包等管理员手动发）</span></label></div>';
+  h += '<div class="field"><label>两次自动发布最小间隔（小时）</label><input id="il-hours" class="inp" type="number" min="0" max="168" step="1" value="'+esc(String(il.config.minIntervalHours))+'" style="width:120px"></div>';
+  h += '<div class="field full"><button class="btn primary" data-act="save-improve-config">保存配置</button></div>';
+  h += '</div></div>';
+
+  h += '<div class="sect"><div class="sect-head"><h3>下版本改进清单</h3><span class="hint">DSH 20:00 实现任务从这里读取工作项</span></div>';
+  h += '<div class="card">';
+  if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
+  else {
+    // 按 targetVersion 分组，新排入的在最前
+    var groups = [];
+    next.forEach(function(it){
+      var k = it.targetVersion||"—";
+      var g = null;
+      groups.forEach(function(x){ if(x.k===k) g=x; });
+      if(!g){ g={k:k, items:[]}; groups.push(g); }
+      g.items.push(it);
+    });
+    groups.forEach(function(g){
+      h += '<div class="sect-head" style="margin:14px 4px 6px"><h3 style="font-size:13px">v'+esc(g.k)+'</h3></div>';
+      g.items.forEach(function(it){
+        var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
+        h += '<div class="urow" style="cursor:default">'+
+          '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(String(it.id||"").slice(-4))+'</div>'+
+          '<div><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="'+st.c+'">'+st.t+'</span></div>'+
+          (it.result ? '<div class="meta">结果：'+esc(it.result)+'</div>' : '')+
+          '<div class="meta">排入 '+fmtDT(it.movedAt)+'</div></div>'+
+          '<div class="ops" style="white-space:nowrap">'+
+          '<button class="btn sm ghost" data-act="il-move-back" data-id="'+esc(it.id)+'">退回待改进</button>'+
+          '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
+      });
+    });
+  }
+  h += '</div></div>';
+
+  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">DSH 09:00 建议任务自动写入，挑选后放进下版本清单</span></div>';
+  h += '<div class="card">';
+  if(!pending.length) h += '<div class="empty">待改进清单是空的</div>';
+  else pending.forEach(function(it){
+    h += '<div class="urow" style="cursor:default">'+
+      '<div class="ava" style="background:var(--line2);color:var(--muted)">建</div>'+
+      '<div><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="tag">'+esc(it.source||"dsh-daily")+'</span></div>'+
+      (it.detail ? '<div class="meta">'+esc(it.detail)+'</div>' : '')+
+      (it.accept ? '<div class="meta">验收：'+esc(it.accept)+'</div>' : '')+
+      '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
+      '<div class="ops" style="white-space:nowrap">'+
+      '<button class="btn sm primary" data-act="il-move-next" data-id="'+esc(it.id)+'">放进下版本</button>'+
+      '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
+  });
+  h += '</div></div>';
+  $("view").innerHTML = h;
 }
 
 /* --- 概览 --- */
@@ -1102,8 +1172,84 @@ var ACTIONS = {
       toast("更新策略已保存","ok");
       renderPolicy();
     }).catch(function(e){ toast(e.message,"bad"); }).then(function(){ btnBusy(el,false); });
+  },
+  /* --- 改进清单 --- */
+  "reload-improve": function(el){
+    btnBusy(el, true);
+    request("listImprovements").then(function(d){ S.improve = d.list||null; }).catch(swallow).then(function(){
+      updateImproveBadge(); renderImprove(); btnBusy(el,false);
+    });
+  },
+  "il-move-next": function(el){
+    var it = ilFind(el.getAttribute("data-id"));
+    if(!it) return;
+    ilAskVersion(it.title).then(function(v){
+      if(!v) return;
+      ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:v, rev:S.improve.rev}, el, "已排入下版本清单");
+    });
+  },
+  "il-move-back": function(el){
+    var it = ilFind(el.getAttribute("data-id"));
+    if(!it) return;
+    confirmBox("退回待改进","把「"+it.title+"」退回待改进清单？DSH 20:00 实现任务将不再处理它。",false).then(function(ok){
+      if(ok) ilAction("updateImprovement", {id:it.id, op:"moveBack", rev:S.improve.rev}, el, "已退回待改进清单");
+    });
+  },
+  "il-remove": function(el){
+    var it = ilFind(el.getAttribute("data-id"));
+    if(!it) return;
+    confirmBox("删除改进项","确定删除「"+it.title+"」？删除后不可恢复。",true).then(function(ok){
+      if(ok) ilAction("updateImprovement", {id:it.id, op:"remove", rev:S.improve.rev}, el, "已删除");
+    });
+  },
+  "save-improve-config": function(el){
+    var hours = Number($("il-hours").value);
+    if(!(hours>=0 && hours<=168)){ toast("间隔须在 0-168 小时之间","bad"); return; }
+    ilAction("setImproveConfig", {autoPublish:$("il-auto").checked, minIntervalHours:hours, rev:S.improve.rev}, el, "发布配置已保存");
   }
 };
+/* 改进清单辅助：找条目 / 带 rev 的变更请求（409 时提示刷新并自动重拉） */
+function ilFind(id){
+  if(!S.improve) return null;
+  var found = null;
+  (S.improve.pending||[]).concat(S.improve.next||[]).forEach(function(x){ if(x.id===id) found = x; });
+  return found;
+}
+function ilAction(action, params, btn, okMsg){
+  btnBusy(btn, true);
+  return request(action, params).then(function(d){
+    S.improve = d.list || S.improve;
+    updateImproveBadge();
+    toast(okMsg || (d.msg||"已更新"), "ok");
+    renderImprove();
+  }).catch(function(e){
+    if(e.code===409){ toast("清单已被修改（可能是 DSH 任务刚写入），已自动刷新，请重试","bad"); }
+    else toast(e.message,"bad");
+    request("listImprovements").then(function(d){ S.improve = d.list||null; updateImproveBadge(); renderImprove(); }).catch(function(){});
+  }).then(function(){ btnBusy(btn,false); });
+}
+function ilAskVersion(title){
+  return new Promise(function(resolve){
+    var m = $("modal");
+    var def = (S.improve && S.improve.next && S.improve.next[0] && S.improve.next[0].targetVersion) || "";
+    m.innerHTML = '<div class="modal-card"><h3>排入下版本</h3><p>「'+esc(title)+'」的目标版本号：</p>'+
+      '<input id="il-ver" class="inp" placeholder="如 1.1.21" value="'+esc(def)+'" style="width:100%">'+
+      '<div class="row"><button class="btn" data-m="0">取消</button>'+
+      '<button class="btn primary" data-m="1">确定</button></div></div>';
+    m.classList.add("on");
+    var inp = $("il-ver");
+    setTimeout(function(){ try{ inp.focus(); }catch(_){} }, 60);
+    m.onclick = function(e){
+      var b = e.target.closest("[data-m]");
+      if(!b) return;
+      var v = String(inp.value||"").trim().replace(/^v/i,"");
+      m.classList.remove("on"); m.onclick=null;
+      if(b.getAttribute("data-m")!=="1"){ resolve(null); return; }
+      if(!/^\d+\.\d+\.\d+$/.test(v)){ toast("请输入 x.y.z 格式的版本号","bad"); m.classList.add("on"); m.onclick=null; resolve(ilAskVersion(title)); return; }
+      resolve(v);
+    };
+  });
+}
 
 /* ---------- 事件绑定 ---------- */
 document.addEventListener("click", function(e){
