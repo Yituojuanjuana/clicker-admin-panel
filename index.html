@@ -631,30 +631,18 @@ function renderImprove(){
   h += '<div class="card il-card">';
 if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
   else {
-    // 按 targetVersion 分组，新排入的在最前
-    var groups = [];
-    var cnt = {};
+    // 新排入的在最前；界面不展示版本号（targetVersion 仍随条目存储，供 DSH 20:00 任务读取）
+    h += '<div style="margin:14px 4px 6px"><span class="hint">共 '+next.length+' 项</span></div>';
     next.forEach(function(it){
-      var k = it.targetVersion||"—";
-      cnt[k] = (cnt[k]||0)+1;
-      var g = null;
-      groups.forEach(function(x){ if(x.k===k) g=x; });
-      if(!g){ g={k:k, items:[]}; groups.push(g); }
-      g.items.push(it);
-    });
-    groups.forEach(function(g){
-      h += '<div class="il-group"><div class="sect-head" style="margin:14px 4px 6px"><h3 style="font-size:13px">v'+esc(g.k)+'</h3><span class="hint">'+cnt[g.k]+' 项</span></div></div>';
-      g.items.forEach(function(it){
-        var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
-        h += '<div class="urow il" style="cursor:default">'+
-          '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(String(it.id||"").slice(-4))+'</div>'+
-          '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="'+st.c+'">'+st.t+'</span></div>'+
-          (it.result ? '<div class="meta"><span class="lbl">结果：</span>'+esc(it.result)+'</div>' : '')+
-          '<div class="meta">排入 '+fmtDT(it.movedAt)+'</div></div>'+
-          '<div class="ops">'+
-          '<button class="btn sm ghost" data-act="il-move-back" data-id="'+esc(it.id)+'">退回待改进</button>'+
-          '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
-      });
+      var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
+      h += '<div class="urow il" style="cursor:default">'+
+        '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(String(it.id||"").slice(-4))+'</div>'+
+        '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="'+st.c+'">'+st.t+'</span></div>'+
+        (it.result ? '<div class="meta"><span class="lbl">结果：</span>'+esc(it.result)+'</div>' : '')+
+        '<div class="meta">排入 '+fmtDT(it.movedAt)+'</div></div>'+
+        '<div class="ops">'+
+        '<button class="btn sm ghost" data-act="il-move-back" data-id="'+esc(it.id)+'">退回待改进</button>'+
+        '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
     });
   }
   h += '</div></div>';
@@ -1325,8 +1313,7 @@ var ACTIONS = {
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
     var batch = ilNextBatch();
-    ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:batch, rev:S.improve.rev}, el, "已排入下版本清单")
-      .then(function(d){ if(d && d.list) toast("目标批次 v"+(d.list.next[0]&&d.list.next[0].targetVersion||batch), "ok"); });
+    ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:batch, rev:S.improve.rev}, el, "已排入下版本清单");
   },
   "il-move-back": function(el){
     var it = ilFind(el.getAttribute("data-id"));
