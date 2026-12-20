@@ -654,6 +654,8 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
         h += '<div class="il-gate '+(g.ready?'ok':'bad')+'">'+esc(txt)+'</div>';
       });
     }
+    if(next.length && next.every(function(x){ return x.status==="done"; }))
+      h += '<div style="margin:0 4px 8px"><button class="btn sm ghost" data-act="il-clear-next">清空已发布的下版本改进清单</button></div>';
     next.forEach(function(it){
       var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
       var tk = ilTestKey(it), tt = IMPROVE_TEST[tk], imk = ilImpKey(it), imp = IMPROVE_IMPORTANCE[imk];
@@ -1376,6 +1378,12 @@ var ACTIONS = {
       if(ok) ilAction("updateImprovement", {id:it.id, op:"remove", rev:S.improve.rev}, el, "已删除");
     });
   },
+  "il-clear-next": function(el){
+    if(!S.improve || !(S.improve.next||[]).length) return;
+    confirmBox("清空下版本改进清单","已发布（done）的 "+S.improve.next.length+" 条将移出下版本改进清单，是否继续？",true).then(function(ok){
+      if(ok) ilAction("clearNextImprovements", {rev:S.improve.rev}, el, "已清空下版本改进清单");
+    });
+  },
   "save-improve-config": function(el){
     var hours = Number($("il-hours").value);
     if(!(hours>=0 && hours<=168)){ toast("间隔须在 0-168 小时之间","bad"); return; }
@@ -1464,6 +1472,10 @@ function ilEditDialog(it){
 function ilRecordTest(el, result){
   var it = ilFind(el.getAttribute("data-id"));
   if(!it) return;
+  if(result === "passed"){
+    ilAction("recordImproveTest", {id:it.id, testStatus:"passed", rev:S.improve.rev, testedAt:Date.now()}, el, "已登记：真机实测通过");
+    return;
+  }
   ilTestDialog(it, result).then(function(d){
     if(!d) return;
     ilAction("recordImproveTest", {id:it.id, testStatus:result, rev:S.improve.rev,
