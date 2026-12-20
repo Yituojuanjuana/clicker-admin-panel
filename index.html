@@ -671,6 +671,7 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
         '<div class="meta">排入 '+fmtDT(it.movedAt)+'</div></div>'+
         '<div class="ops">'+
         (it.status==="built" ? '<button class="btn sm primary" data-act="il-test-pass" data-id="'+esc(it.id)+'">真机实测通过</button>'+'<button class="btn sm danger" data-act="il-test-fail" data-id="'+esc(it.id)+'">实测不通过</button>' : '')+
+        '<button class="btn sm ghost" data-act="il-edit" data-id="'+esc(it.id)+'">编辑</button>'+
         '<button class="btn sm ghost" data-act="il-move-back" data-id="'+esc(it.id)+'">退回待改进</button>'+
         '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
     });
@@ -700,6 +701,7 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
       (it.accept ? '<div class="meta"><span class="lbl">验收：</span>'+esc(it.accept)+'</div>' : '')+
       '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
       '<div class="ops">'+
+      '<button class="btn sm ghost" data-act="il-edit" data-id="'+esc(it.id)+'">编辑</button>'+
       '<button class="btn sm primary" data-act="il-move-next" data-id="'+esc(it.id)+'">放进下版本</button>'+
       '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
   });
@@ -1346,6 +1348,14 @@ var ACTIONS = {
   },
   "il-test-pass": function(el){ ilRecordTest(el, "passed"); },
   "il-test-fail": function(el){ ilRecordTest(el, "failed"); },
+  "il-edit": function(el){
+    var it = ilFind(el.getAttribute("data-id"));
+    if(!it) return;
+    ilEditDialog(it).then(function(d){
+      if(!d) return;
+      ilAction("updateImprovement", {id:it.id, op:"edit", rev:S.improve.rev, title:d.title, detail:d.detail, accept:d.accept, importance:d.importance}, el, "改进项已保存");
+    });
+  },
   "il-move-next": function(el){
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
@@ -1418,6 +1428,36 @@ function ilTestDialog(it, result){
       if(!isPass && !note){ toast("请填写不通过原因","bad"); return; }
       m.classList.remove("on"); m.onclick=null;
       resolve({testedBy:by, testDevice:device, testNote:note});
+    };
+  });
+}
+function ilEditDialog(it){
+  return new Promise(function(resolve){
+    var m = $("modal");
+    var imk = ilImpKey(it);
+    var opts = "";
+    [["high","高"],["medium","中"],["low","低"]].forEach(function(x){
+      opts += '<option value="'+x[0]+'"'+(imk===x[0]?" selected":"")+'>'+x[1]+'</option>';
+    });
+    m.innerHTML = '<div class="modal-card il-edit-card" style="max-width:720px"><h3>编辑改进项</h3>'+
+      '<div class="field"><label>标题（必填）</label><input id="ile-title" class="inp" maxlength="200" value="'+esc(it.title||"")+'"></div>'+
+      '<div class="field" style="max-width:260px"><label>重要程度</label><select id="ile-importance" class="inp">'+opts+'</select></div>'+
+      '<div class="field"><label>详细说明</label><textarea id="ile-detail" class="inp" maxlength="5000">'+esc(it.detail||"")+'</textarea></div>'+
+      '<div class="field"><label>验收标准</label><input id="ile-accept" class="inp" maxlength="2000" value="'+esc(it.accept||"")+'"></div>'+
+      '<div class="row"><button class="btn" data-m="0">取消</button><button class="btn primary" data-m="1">保存修改</button></div></div>';
+    m.classList.add("on");
+    m.onclick = function(e){
+      var b = e.target.closest("[data-m]");
+      if(!b) return;
+      if(b.getAttribute("data-m") === "0"){ m.classList.remove("on"); m.onclick=null; resolve(null); return; }
+      var title = $("ile-title").value.trim();
+      if(!title){ toast("标题不能为空","bad"); return; }
+      if(title.length>200){ toast("标题不能超过 200 字","bad"); return; }
+      var detail = $("ile-detail").value.trim();
+      var accept = $("ile-accept").value.trim();
+      var importance = $("ile-importance").value;
+      m.classList.remove("on"); m.onclick=null;
+      resolve({title:title, detail:detail, accept:accept, importance:importance});
     };
   });
 }
