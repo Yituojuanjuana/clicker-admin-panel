@@ -1432,15 +1432,11 @@ function ilRecordTest(el, result){
       el, result==="passed" ? "已登记：真机实测通过" : "已登记：实测不通过");
   });
 }
-// 目标版本批次自动推算：沿用下版本清单里已有的批次（正在准备的版本）；没有就取当前最新发布版本 +1 补丁位。
+// 目标版本批次自动推算：每次按当前云端最新版本号 patch+1 现算（不写死、不沿用旧 targetVersion；版本号随每天发布变化）。
 function ilNextBatch(){
-  var il = S.improve || {};
-  var next = il.next || [];
-  var cur = next[0] && String(next[0].targetVersion||"");
-  if(cur && /^\d+\.\d+\.\d+$/.test(cur)) return cur;
   var base = String((S.policy && S.policy.version) || "").replace(/^v/i, "");
   if(!/^\d+\.\d+\.\d+$/.test(base)){
-    var c = next.map(function(x){ return String(x.targetVersion||""); }).filter(function(v){ return /^\d+\.\d+\.\d+$/.test(v); }).sort(cmpVer);
+    var c = ((S.improve && S.improve.next) || []).map(function(x){ return String(x.targetVersion||""); }).filter(function(v){ return /^\d+\.\d+\.\d+$/.test(v); }).sort(cmpVer);
     base = c.length ? c[c.length-1] : "1.0.0";
   }
   var p = base.split(".").map(function(n){ return parseInt(n,10)||0; });
