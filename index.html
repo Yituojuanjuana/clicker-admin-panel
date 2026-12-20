@@ -635,7 +635,7 @@ function renderImprove(){
   var next = il.next||[];
   var h = '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">控制 DSH 20:00 实现任务收尾时的行为</span></div>';
   h += '<div class="card form">';
-  h += '<div class="field full"><label class="switch"><input type="checkbox" id="il-auto" '+(il.config.autoPublish?"checked":"")+'><span class="track"></span><span>管理员真机实测通过后自动发布新版本并合并到 GitHub（关闭则停在 passed 等管理员打开开关）</span></label></div>';
+  h += '<div class="field full"><div class="il-gate ok">实测全部通过（同 targetVersion 全组 passed）→ 下一个 20:00 任务自动执行：发布新版本 → 合并 main → 清空下版本改进清单 → 更新项目说明（无需管理员开关）</div></div>';
   h += '<div class="field"><label>两次自动发布最小间隔（小时）</label><input id="il-hours" class="inp" type="number" min="0" max="168" step="1" value="'+esc(String(il.config.minIntervalHours))+'" style="width:120px"></div>';
   h += '<div class="field full"><button class="btn primary" data-act="save-improve-config">保存配置</button></div>';
   h += '</div></div>';
@@ -649,7 +649,7 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
     if(S.improveGate && S.improveGate.groups && S.improveGate.groups.length){
       S.improveGate.groups.forEach(function(g){
         var txt = g.ready
-          ? ('全部实测通过 · '+(S.improveGate.autoPublish ? 'autoPublish 已开：下一个 20:00 任务可发布' : 'autoPublish 关闭：停在 passed 等管理员打开开关'))
+          ? '全部实测通过 · 下一个 20:00 任务将自动发布（无需管理员开关）'
           : ('发布门槛未达：'+g.passed+'/'+g.total+' 已实测通过，还有 '+g.blockers.length+' 条未到 passed，整版不发布');
         h += '<div class="il-gate '+(g.ready?'ok':'bad')+'">'+esc(txt)+'</div>';
       });
@@ -1387,7 +1387,7 @@ var ACTIONS = {
   "save-improve-config": function(el){
     var hours = Number($("il-hours").value);
     if(!(hours>=0 && hours<=168)){ toast("间隔须在 0-168 小时之间","bad"); return; }
-    ilAction("setImproveConfig", {autoPublish:$("il-auto").checked, minIntervalHours:hours, rev:S.improve.rev}, el, "发布配置已保存");
+    ilAction("setImproveConfig", {minIntervalHours:hours, rev:S.improve.rev}, el, "发布配置已保存");
   }
 };
 /* 改进清单辅助：找条目 / 带 rev 的变更请求（409 时提示刷新并自动重拉） */
