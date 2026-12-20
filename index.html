@@ -512,7 +512,7 @@ function render(){
 }
 
 /* --- 改进清单 --- */
-var IMPROVE_STATUS = {todo:{t:"待处理",c:"tag on"}, doing:{t:"进行中",c:"tag warn"}, done:{t:"已完成",c:"tag off"}, failed:{t:"未通过",c:"tag bad"}};
+var IMPROVE_STATUS = {todo:{t:"待处理",c:"tag on"}, doing:{t:"进行中",c:"tag warn"}, built:{t:"已构建待发布",c:"tag warn"}, done:{t:"已完成",c:"tag off"}, failed:{t:"未通过",c:"tag bad"}};
 function renderImprove(){
   var il = S.improve;
   if(!il){ $("view").innerHTML = '<div class="err">改进清单加载失败 <button class="btn sm ghost" data-act="reload-improve">重试</button></div>'; return; }
