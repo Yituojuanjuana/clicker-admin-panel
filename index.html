@@ -204,14 +204,42 @@ main{min-width:0;display:flex;flex-direction:column}
 .loading{padding:40px;text-align:center;color:var(--muted2);font-size:13px}
 
 @media (max-width:860px){
-  #app{grid-template-columns:1fr}
-  #side{position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;flex-direction:row;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:2px;z-index:30;border-top:1px solid rgba(255,255,255,.08)}
-  .brand,.nav-foot{display:none}
-  .nav-item{flex:1;flex-direction:column;gap:3px;padding:7px 2px;font-size:11px;border-radius:9px;justify-content:center}
-  .nav-item .ic{font-size:16px}
-  .nav-item .cnt{position:absolute;transform:translate(14px,-10px);margin:0;font-size:10px}
-  #topbar{padding:14px 16px 10px}
+  /* 侧栏固定定位后已脱离文档流，容器不能再是 grid（否则仍会分出一列把正文挤窄） */
+  #app{display:block;min-height:100vh}
+  #side{
+    position:fixed;left:0;top:0;bottom:0;height:100%;width:270px;max-width:86vw;
+    flex-direction:column;gap:4px;padding:calc(18px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom));
+    z-index:60;border-top:none;border-right:1px solid rgba(255,255,255,.08);
+    transform:translateX(-102%);transition:transform .22s ease;box-shadow:24px 0 48px rgba(15,23,42,.28)
+  }
+  body.nav-open #side{transform:none}
+  #drawer{z-index:65}
+  body.nav-open #mask{opacity:1;pointer-events:auto;z-index:50}
+  .brand{display:flex;padding:2px 6px 16px}
+  .nav-foot{display:block}
+  .nav-item{flex-direction:row;justify-content:flex-start;gap:10px;font-size:14px;padding:11px 12px;border-radius:10px}
+  .nav-item .ic{font-size:15px;width:18px}
+  .nav-item .cnt{position:static;transform:none;margin-left:auto;font-size:11.5px}
+  #nav-toggle .collapse{display:none}
+  /* 手机端展开时也显示完整文字（不套用收起态的图标模式） */
+  body.nav-collapsed #app,body.nav-collapsed.nav-open #app{grid-template-columns:1fr}
+  body.nav-collapsed .brand{justify-content:flex-start;padding:2px 6px 16px}
+  body.nav-collapsed .brand .txt{display:block}
+  body.nav-collapsed .nav-item{justify-content:flex-start;padding:11px 12px}
+  body.nav-collapsed .nav-item .lbl{display:inline}
+  body.nav-collapsed .nav-item .cnt{position:static;margin-left:auto;font-size:11.5px;padding:0 7px}
+  body.nav-collapsed .nav-foot{display:block}
+  body.nav-collapsed .nav-item:hover::after{content:none}
+  #nav-open{
+    display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:0 0 auto;
+    border-radius:11px;border:1px solid var(--line);background:var(--panel);color:#334155
+  }
+  #nav-open:active{background:#eef3fb}
+  #nav-open .bars{display:flex;flex-direction:column;gap:4px}
+  #nav-open .bars i{display:block;width:16px;height:2px;border-radius:2px;background:currentColor}
+  #topbar{padding:12px 14px 10px;gap:10px}
   #topbar h2{font-size:17px}
+  #mask{background:rgba(15,23,42,.42)}
   #topbar .sub{white-space:normal;word-break:break-word;line-height:1.5}
   #view{padding:0 16px 96px}
   #drawer{width:100%}
@@ -221,6 +249,31 @@ main{min-width:0;display:flex;flex-direction:column}
   .stat .v{font-size:22px}
   .shared-tbl{display:none}
   .shared-cards{display:block}
+}
+
+/* ---------- 折叠侧边栏（桌面与手机通用） ---------- */
+#app{transition:grid-template-columns .18s ease}
+#nav-toggle{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:#475569;font-size:15px;line-height:1;flex:0 0 auto}
+#nav-toggle:hover{background:#f1f5fb;color:#0f172a}
+.nav-title{min-width:0}
+/* 收起状态：只剩图标，标题隐藏 */
+body.nav-collapsed #app{grid-template-columns:68px 1fr}
+body.nav-collapsed .brand{justify-content:center;padding:4px 0 18px}
+body.nav-collapsed .brand .txt{display:none}
+body.nav-collapsed .nav-item{justify-content:center;padding:11px 0;position:relative}
+body.nav-collapsed .nav-item .lbl{display:none}
+body.nav-collapsed .nav-item .ic{width:auto;font-size:17px}
+body.nav-collapsed .nav-item .cnt{position:absolute;top:3px;right:6px;margin:0;font-size:10px;padding:0 5px}
+body.nav-collapsed .nav-foot{display:none}
+body.nav-collapsed .nav-item:hover::after{
+  content:attr(data-label);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);
+  background:#0f172a;color:#fff;font-size:12px;line-height:1;padding:7px 10px;border-radius:8px;
+  white-space:nowrap;z-index:60;box-shadow:0 8px 20px rgba(15,23,42,.28);pointer-events:none;font-weight:400;
+}
+/* 汉堡按钮仅手机端出现：隐藏规则必须限定桌面，否则会覆盖上面的手机样式 */
+@media (min-width:861px){
+  #nav-open{display:none}
+  body.nav-collapsed #side{padding:20px 10px}
 }
 
 /* 移动端：改进清单卡片式布局（桌面网格在窄屏会把徽章和动作按钮挤到文字上） */
@@ -276,14 +329,15 @@ main{min-width:0;display:flex;flex-direction:column}
   <aside id="side">
     <div class="brand">
       <div class="mark">官鸿</div>
-      <div><b>管理面板</b><span>官鸿传媒助手</span></div>
+      <div class="txt"><b>管理面板</b><span>官鸿传媒助手</span></div>
+      <button class="collapse" id="nav-toggle" data-act="nav-toggle" title="收起侧边栏（Ctrl+B）" aria-label="收起侧边栏">«</button>
     </div>
-    <button class="nav-item on" data-act="nav" data-view="overview"><span class="ic">◈</span>概览</button>
-    <button class="nav-item" data-act="nav" data-view="users"><span class="ic">◉</span>用户<span class="cnt" id="nav-users">0</span></button>
-    <button class="nav-item" data-act="nav" data-view="limits"><span class="ic">⚑</span>注册限额</button>
-    <button class="nav-item" data-act="nav" data-view="policy"><span class="ic">⟳</span>更新策略</button>
-    <button class="nav-item" data-act="nav" data-view="shared"><span class="ic">☁</span>共享账号池<span class="cnt" id="nav-shared">0</span></button>
-    <button class="nav-item" data-act="nav" data-view="improve"><span class="ic">✎</span>改进清单<span class="cnt" id="nav-improve">0</span></button>
+    <button class="nav-item on" data-act="nav" data-view="overview" data-label="概览"><span class="ic">◈</span><span class="lbl">概览</span></button>
+    <button class="nav-item" data-act="nav" data-view="users" data-label="用户"><span class="ic">◉</span><span class="lbl">用户</span><span class="cnt" id="nav-users">0</span></button>
+    <button class="nav-item" data-act="nav" data-view="limits" data-label="注册限额"><span class="ic">⚑</span><span class="lbl">注册限额</span></button>
+    <button class="nav-item" data-act="nav" data-view="policy" data-label="更新策略"><span class="ic">⟳</span><span class="lbl">更新策略</span></button>
+    <button class="nav-item" data-act="nav" data-view="shared" data-label="共享账号池"><span class="ic">☁</span><span class="lbl">共享账号池</span><span class="cnt" id="nav-shared">0</span></button>
+    <button class="nav-item" data-act="nav" data-view="improve" data-label="改进清单"><span class="ic">✎</span><span class="lbl">改进清单</span><span class="cnt" id="nav-improve">0</span></button>
     <div class="nav-foot">
       <div id="foot-ip">IP：—</div>
       <div style="margin-top:6px"><a href="javascript:void 0" data-act="logout" style="color:#7c8aa3">退出登录</a></div>
@@ -291,7 +345,8 @@ main{min-width:0;display:flex;flex-direction:column}
   </aside>
   <main>
     <header id="topbar">
-      <div>
+      <button id="nav-open" data-act="nav-open" title="打开导航菜单" aria-label="打开导航菜单"><span class="bars"><i></i><i></i><i></i></span></button>
+      <div class="nav-title">
         <h2 id="ttl">概览</h2>
         <div class="sub" id="tsub">—</div>
       </div>
@@ -303,7 +358,7 @@ main{min-width:0;display:flex;flex-direction:column}
   </main>
 </div>
 
-<div id="mask" data-act="close-drawer"></div>
+<div id="mask" data-act="nav-close"></div>
 <aside id="drawer"></aside>
 <div id="toast"></div>
 <div id="modal"></div>
@@ -311,6 +366,20 @@ main{min-width:0;display:flex;flex-direction:column}
 <script>
 (function(){
 "use strict";
+
+/* ---------- 侧边栏：桌面可收起（记忆状态），手机为可折叠抽屉 ---------- */
+var IS_NARROW = window.matchMedia("(max-width:860px)");
+function applyNavMode(){
+  var btn = document.getElementById("nav-toggle");
+  if(btn) btn.title = document.body.classList.contains("nav-collapsed") ? "展开侧边栏（Ctrl+B）" : "收起侧边栏（Ctrl+B）";
+  if(IS_NARROW.matches) document.body.classList.remove("nav-open");
+}
+try{ if(localStorage.getItem("gh.navCollapsed")==="1") document.body.classList.add("nav-collapsed"); }catch(_e){}
+if(IS_NARROW.addEventListener) IS_NARROW.addEventListener("change", applyNavMode);
+document.addEventListener("keydown", function(e){
+  if((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")){ e.preventDefault(); var b = document.getElementById("nav-toggle"); if(b) b.click(); }
+  if(e.key === "Escape") document.body.classList.remove("nav-open");
+});
 
 var DEFAULT_BASE = "https://qkhbmwwycdcqrmjcywmo.supabase.co/functions/v1/license-api";
 var FEATURES = [
@@ -550,19 +619,21 @@ function renderImprove(){
 
   h += '<div class="sect"><div class="sect-head"><h3>下版本改进清单</h3><span class="hint">DSH 20:00 实现任务从这里读取工作项</span></div>';
   h += '<div class="card il-card">';
-  if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
+if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
   else {
     // 按 targetVersion 分组，新排入的在最前
     var groups = [];
+    var cnt = {};
     next.forEach(function(it){
       var k = it.targetVersion||"—";
+      cnt[k] = (cnt[k]||0)+1;
       var g = null;
       groups.forEach(function(x){ if(x.k===k) g=x; });
       if(!g){ g={k:k, items:[]}; groups.push(g); }
       g.items.push(it);
     });
     groups.forEach(function(g){
-      h += '<div class="sect-head" style="margin:14px 4px 6px"><h3 style="font-size:13px">v'+esc(g.k)+'</h3></div>';
+      h += '<div class="il-group"><div class="sect-head" style="margin:14px 4px 6px"><h3 style="font-size:13px">v'+esc(g.k)+'</h3><span class="hint">'+cnt[g.k]+' 项</span></div></div>';
       g.items.forEach(function(it){
         var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
         h += '<div class="urow il" style="cursor:default">'+
@@ -1072,9 +1143,21 @@ var ACTIONS = {
   },
   "nav": function(el){
     S.view = el.getAttribute("data-view");
+    document.body.classList.remove("nav-open");
     closeDrawer();
     render();
     if(S.view!=="users") $("view").scrollTop = 0;
+  },
+  "nav-toggle": function(){
+    var on = document.body.classList.toggle("nav-collapsed");
+    try{ localStorage.setItem("gh.navCollapsed", on?"1":"0"); }catch(_e){}
+    applyNavMode();
+  },
+  "nav-open": function(){
+    document.body.classList.toggle("nav-open");
+  },
+  "nav-close": function(){
+    document.body.classList.remove("nav-open");
   },
   "refresh": function(el){
     btnBusy(el, true);
@@ -1231,10 +1314,9 @@ var ACTIONS = {
   "il-move-next": function(el){
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
-    ilAskVersion(it.title).then(function(v){
-      if(!v) return;
-      ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:v, rev:S.improve.rev}, el, "已排入下版本清单");
-    });
+    var batch = ilNextBatch();
+    ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:batch, rev:S.improve.rev}, el, "已排入下版本清单")
+      .then(function(d){ if(d && d.list) toast("目标批次 v"+(d.list.next[0]&&d.list.next[0].targetVersion||batch), "ok"); });
   },
   "il-move-back": function(el){
     var it = ilFind(el.getAttribute("data-id"));
@@ -1278,27 +1360,24 @@ function ilAction(action, params, btn, okMsg){
     return null;
   }).then(function(){ btnBusy(btn,false); });
 }
-function ilAskVersion(title){
-  return new Promise(function(resolve){
-    var m = $("modal");
-    var def = (S.improve && S.improve.next && S.improve.next[0] && S.improve.next[0].targetVersion) || "";
-    m.innerHTML = '<div class="modal-card"><h3>排入下版本</h3><p>「'+esc(title)+'」的目标版本号：</p>'+
-      '<input id="il-ver" class="inp" placeholder="如 1.1.21" value="'+esc(def)+'" style="width:100%">'+
-      '<div class="row"><button class="btn" data-m="0">取消</button>'+
-      '<button class="btn primary" data-m="1">确定</button></div></div>';
-    m.classList.add("on");
-    var inp = $("il-ver");
-    setTimeout(function(){ try{ inp.focus(); }catch(_){} }, 60);
-    m.onclick = function(e){
-      var b = e.target.closest("[data-m]");
-      if(!b) return;
-      var v = String(inp.value||"").trim().replace(/^v/i,"");
-      m.classList.remove("on"); m.onclick=null;
-      if(b.getAttribute("data-m")!=="1"){ resolve(null); return; }
-      if(!/^\d+\.\d+\.\d+$/.test(v)){ toast("请输入 x.y.z 格式的版本号","bad"); m.classList.add("on"); m.onclick=null; resolve(ilAskVersion(title)); return; }
-      resolve(v);
-    };
-  });
+// 目标版本批次自动推算：沿用下版本清单里已有的批次（正在准备的版本）；没有就取当前最新发布版本 +1 补丁位。
+function ilNextBatch(){
+  var il = S.improve || {};
+  var next = il.next || [];
+  var cur = next[0] && String(next[0].targetVersion||"");
+  if(cur && /^\d+\.\d+\.\d+$/.test(cur)) return cur;
+  var base = String((S.policy && S.policy.version) || "").replace(/^v/i, "");
+  if(!/^\d+\.\d+\.\d+$/.test(base)){
+    var c = next.map(function(x){ return String(x.targetVersion||""); }).filter(function(v){ return /^\d+\.\d+\.\d+$/.test(v); }).sort(cmpVer);
+    base = c.length ? c[c.length-1] : "1.0.0";
+  }
+  var p = base.split(".").map(function(n){ return parseInt(n,10)||0; });
+  return p[0]+"."+p[1]+"."+(p[2]+1);
+}
+function cmpVer(a, b){
+  var A = String(a).split(".").map(Number), B = String(b).split(".").map(Number);
+  for(var i=0;i<3;i++){ if((A[i]||0)!==(B[i]||0)) return (A[i]||0)-(B[i]||0); }
+  return 0;
 }
 
 /* ---------- 事件绑定 ---------- */
