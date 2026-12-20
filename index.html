@@ -191,6 +191,7 @@ main{min-width:0;display:flex;flex-direction:column}
 .toast{background:#0f172a;color:#fff;font-size:13px;padding:10px 16px;border-radius:11px;box-shadow:0 12px 30px rgba(15,23,42,.3);animation:tin .2s ease-out;max-width:80vw}
 .toast.ok{background:#0f7a3d}
 .toast.bad{background:#b91c1c}
+.toast.warn{background:#b45309}
 @keyframes tin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 #modal{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.36)}
 #modal.on{display:flex}
@@ -554,13 +555,22 @@ function renderImprove(){
   }
   h += '</div></div>';
 
-  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">DSH 09:00 建议任务自动写入，挑选后放进下版本清单</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>添加改进项</h3><span class="hint">手动添加的建议与 DSH 09:00 自动建议一样进入待改进清单</span></div>';
+  h += '<div class="card form">';
+  h += '<div class="field full"><label>标题（必填，一句话说清要改进什么）</label><input id="il-new-title" class="inp" maxlength="200" placeholder="如：播放器在长视频拖动进度条时卡顿"></div>';
+  h += '<div class="field full"><label>详细说明（可选：现象、复现步骤、期望）</label><textarea id="il-new-detail" class="inp" maxlength="5000" placeholder="什么时候出现、怎么触发、现在什么表现、希望变成什么样"></textarea></div>';
+  h += '<div class="field full"><label>验收标准（可选：什么样算做完）</label><input id="il-new-accept" class="inp" maxlength="2000" placeholder="如：拖动 10 次进度无需等待超过 300ms，日志无报错"></div>';
+  h += '<div class="field full"><button class="btn primary" data-act="il-add">添加到待改进清单</button></div>';
+  h += '</div></div>';
+
+  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">DSH 09:00 建议任务自动写入，也可在上方手动添加；挑选后放进下版本清单</span></div>';
   h += '<div class="card">';
   if(!pending.length) h += '<div class="empty">待改进清单是空的</div>';
   else pending.forEach(function(it){
+    var srcTxt = it.source||"dsh-daily";
     h += '<div class="urow" style="cursor:default">'+
-      '<div class="ava" style="background:var(--line2);color:var(--muted)">建</div>'+
-      '<div><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="tag">'+esc(it.source||"dsh-daily")+'</span></div>'+
+      '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(srcTxt==="admin"?"管":"建")+'</div>'+
+      '<div><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="tag">'+esc(srcTxt==="admin"?"管理员手动":srcTxt)+'</span></div>'+
       (it.detail ? '<div class="meta">'+esc(it.detail)+'</div>' : '')+
       (it.accept ? '<div class="meta">验收：'+esc(it.accept)+'</div>' : '')+
       '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
@@ -1180,6 +1190,21 @@ var ACTIONS = {
       updateImproveBadge(); renderImprove(); btnBusy(el,false);
     });
   },
+  "il-add": function(el){
+    if(!S.improve) return;
+    var t = $("il-new-title").value.trim();
+    var d = $("il-new-detail").value.trim();
+    var a = $("il-new-accept").value.trim();
+    if(!t){ toast("标题不能为空","bad"); return; }
+    if(t.length>200){ toast("标题不能超过 200 字","bad"); return; }
+    ilAction("addImprovements", {items:[{title:t, detail:d, accept:a, source:"admin"}], rev:S.improve.rev}, el, "已添加到待改进清单")
+      .then(function(d2){
+        if(!d2) return;
+        if(d2.dup || (d2.skipped && !d2.added)){ toast("清单里已有同名条目标题，未重复添加","warn"); return; }
+        var t2=$("il-new-title"), d2e=$("il-new-detail"), a2=$("il-new-accept");
+        if(t2) t2.value=""; if(d2e) d2e.value=""; if(a2) a2.value="";
+      });
+  },
   "il-move-next": function(el){
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
@@ -1222,10 +1247,12 @@ function ilAction(action, params, btn, okMsg){
     updateImproveBadge();
     toast(okMsg || (d.msg||"已更新"), "ok");
     renderImprove();
+    return d;
   }).catch(function(e){
     if(e.code===409){ toast("清单已被修改（可能是 DSH 任务刚写入），已自动刷新，请重试","bad"); }
     else toast(e.message,"bad");
     request("listImprovements").then(function(d){ S.improve = d.list||null; updateImproveBadge(); renderImprove(); }).catch(function(){});
+    return null;
   }).then(function(){ btnBusy(btn,false); });
 }
 function ilAskVersion(title){
