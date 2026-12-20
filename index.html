@@ -212,6 +212,7 @@ main{min-width:0;display:flex;flex-direction:column}
   .nav-item .cnt{position:absolute;transform:translate(14px,-10px);margin:0;font-size:10px}
   #topbar{padding:14px 16px 10px}
   #topbar h2{font-size:17px}
+  #topbar .sub{white-space:normal;word-break:break-word;line-height:1.5}
   #view{padding:0 16px 96px}
   #drawer{width:100%}
   .urow{grid-template-columns:24px 34px 1fr auto;gap:9px;padding:11px 12px}
@@ -220,6 +221,28 @@ main{min-width:0;display:flex;flex-direction:column}
   .stat .v{font-size:22px}
   .shared-tbl{display:none}
   .shared-cards{display:block}
+}
+
+/* 移动端：改进清单卡片式布局（桌面网格在窄屏会把徽章和动作按钮挤到文字上） */
+@media (max-width:860px){
+  .sect-head{flex-wrap:wrap;align-items:flex-start}
+  .sect-head .hint{flex:1 1 100%}
+  .card.il-card{padding:6px 0}
+  .urow.il{display:block;position:relative;padding:12px 14px 13px 42px;border-top:1px solid var(--line2)}
+  .urow.il .ava{position:absolute;left:12px;top:13px;width:22px;height:22px;font-size:11px;border-radius:8px}
+  .urow.il .nm{display:block;font-size:14px;line-height:1.5;font-weight:600;padding-right:2px}
+  .urow.il .nm .txt{display:block;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word}
+  .urow.il .nm .tag{display:inline-block;margin-top:5px;font-size:10.5px;padding:1px 7px}
+  .urow.il .meta{display:block;margin-top:5px;font-size:12px;line-height:1.62;color:#64748b;word-break:break-word}
+  .urow.il .ops{display:flex;gap:8px;margin-top:10px;white-space:normal!important}
+  .urow.il .ops .btn{flex:1;height:36px;font-size:13px}
+  .urow.il .il-ver{margin-top:8px;font-size:12px;color:#94a3b8}
+  .urow.il .lbl{font-weight:600;color:#475569}
+}
+@media (max-width:420px){
+  .urow.il .ops .btn{font-size:12.5px}
+  .urow.il .ops{flex-wrap:wrap}
+  .urow.il .ops .btn:first-child{flex:1 1 100%}
 }
 </style>
 </head>
@@ -526,7 +549,7 @@ function renderImprove(){
   h += '</div></div>';
 
   h += '<div class="sect"><div class="sect-head"><h3>下版本改进清单</h3><span class="hint">DSH 20:00 实现任务从这里读取工作项</span></div>';
-  h += '<div class="card">';
+  h += '<div class="card il-card">';
   if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
   else {
     // 按 targetVersion 分组，新排入的在最前
@@ -542,12 +565,12 @@ function renderImprove(){
       h += '<div class="sect-head" style="margin:14px 4px 6px"><h3 style="font-size:13px">v'+esc(g.k)+'</h3></div>';
       g.items.forEach(function(it){
         var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
-        h += '<div class="urow" style="cursor:default">'+
+        h += '<div class="urow il" style="cursor:default">'+
           '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(String(it.id||"").slice(-4))+'</div>'+
-          '<div><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="'+st.c+'">'+st.t+'</span></div>'+
-          (it.result ? '<div class="meta">结果：'+esc(it.result)+'</div>' : '')+
+          '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="'+st.c+'">'+st.t+'</span></div>'+
+          (it.result ? '<div class="meta"><span class="lbl">结果：</span>'+esc(it.result)+'</div>' : '')+
           '<div class="meta">排入 '+fmtDT(it.movedAt)+'</div></div>'+
-          '<div class="ops" style="white-space:nowrap">'+
+          '<div class="ops">'+
           '<button class="btn sm ghost" data-act="il-move-back" data-id="'+esc(it.id)+'">退回待改进</button>'+
           '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
       });
@@ -564,17 +587,17 @@ function renderImprove(){
   h += '</div></div>';
 
   h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">DSH 09:00 建议任务自动写入，也可在上方手动添加；挑选后放进下版本清单</span></div>';
-  h += '<div class="card">';
+  h += '<div class="card il-card">';
   if(!pending.length) h += '<div class="empty">待改进清单是空的</div>';
   else pending.forEach(function(it){
     var srcTxt = it.source||"dsh-daily";
-    h += '<div class="urow" style="cursor:default">'+
+    h += '<div class="urow il" style="cursor:default">'+
       '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(srcTxt==="admin"?"管":"建")+'</div>'+
-      '<div><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="tag">'+esc(srcTxt==="admin"?"管理员手动":srcTxt)+'</span></div>'+
-      (it.detail ? '<div class="meta">'+esc(it.detail)+'</div>' : '')+
-      (it.accept ? '<div class="meta">验收：'+esc(it.accept)+'</div>' : '')+
+      '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span><span class="tag">'+esc(srcTxt==="admin"?"管理员手动":srcTxt)+'</span></div>'+
+      (it.detail ? '<div class="meta"><span class="lbl">说明：</span>'+esc(it.detail)+'</div>' : '')+
+      (it.accept ? '<div class="meta"><span class="lbl">验收：</span>'+esc(it.accept)+'</div>' : '')+
       '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
-      '<div class="ops" style="white-space:nowrap">'+
+      '<div class="ops">'+
       '<button class="btn sm primary" data-act="il-move-next" data-id="'+esc(it.id)+'">放进下版本</button>'+
       '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
   });
