@@ -290,6 +290,13 @@ body.nav-collapsed .nav-item:hover::after{
 .il-gate{margin:0 16px 8px;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.5}
 .il-gate.ok{background:var(--ok-weak);color:#15803d}
 .il-gate.bad{background:var(--warn-weak);color:#b45309}
+.il-cas-log{padding:8px 12px;max-height:150px;overflow:auto;font-size:12px;line-height:1.65;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.il-cas-log .il-log-row{display:flex;gap:8px;white-space:normal;word-break:break-word}
+.il-cas-log .il-log-time{flex:0 0 auto;color:var(--muted)}
+.il-cas-log .il-log-row.ok{color:#15803d}
+.il-cas-log .il-log-row.warn{color:#b45309}
+.il-cas-log .il-log-row.bad{color:#b91c1c}
+.il-cas-log .il-log-empty{color:var(--muted)}
 .modal-card.il-test-card{max-width:480px}
 .modal-card.il-test-card .field{margin-bottom:10px}
 
@@ -410,7 +417,7 @@ var S = {
   secret: sessionStorage.getItem("gh.secret") || "",
   view: "overview",
   users: [], limits: [], policy: null, shared: [],
-  improve: null, improveGate: null,
+  improve: null, improveGate: null, improveLog: [],
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
   loadedAt: 0, busy: false, ip: ""
@@ -457,9 +464,13 @@ function request(action, params){
       try{ data = JSON.parse(t); }catch(e){ throw new Error("服务返回非 JSON（HTTP "+r.status+"）"); }
       if(!r.ok || data.ok===false){
         var err = new Error(data.msg || ("请求失败（HTTP "+r.status+"）"));
+        err.status = r.status;
         err.code = data.code || r.status;
         err.reason = data.reason;
         err.retryAfter = data.retryAfter;
+        // 409 rev_conflict 时服务端附带最新 rev/list，传给调用方用于展示与恢复
+        err.rev = data.rev;
+        err.list = data.list;
         throw err;
       }
       return data;
@@ -633,7 +644,14 @@ function renderImprove(){
   if(!il){ $("view").innerHTML = '<div class="err">改进清单加载失败 <button class="btn sm ghost" data-act="reload-improve">重试</button></div>'; return; }
   var pending = (il.pending||[]).slice().sort(function(a,b){ return ilImpRank(a)-ilImpRank(b); });
   var next = il.next||[];
-  var h = '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">控制 DSH 20:00 实现任务收尾时的行为</span></div>';
+  var h = '';
+  var logRows = '';
+  if(!(S.improveLog||[]).length) logRows = '<div class="il-log-empty">暂无同步事件</div>';
+  else S.improveLog.slice().reverse().forEach(function(e){
+    logRows += '<div class="il-log-row '+esc(e.kind||"info")+'"><span class="il-log-time">'+esc(ilLogClock(e.at))+'</span><span>'+esc(e.text)+'</span></div>';
+  });
+  h += '<div class="sect"><div class="sect-head"><h3>同步日志</h3><span class="hint">改进清单写入与 409 冲突自动重拉/重试记录（最新在上）</span></div><div class="card il-cas-log" id="il-cas-log">'+logRows+'</div></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">控制 DSH 20:00 实现任务收尾时的行为</span></div>';
   h += '<div class="card form">';
   h += '<div class="field full"><div class="il-gate ok">实测全部通过（同 targetVersion 全组 passed）→ 下一个 20:00 任务自动执行：发布新版本 → 合并 main → 清空下版本改进清单 → 更新项目说明（无需管理员开关）</div></div>';
   h += '<div class="field"><label>两次自动发布最小间隔（小时）</label><input id="il-hours" class="inp" type="number" min="0" max="168" step="1" value="'+esc(String(il.config.minIntervalHours))+'" style="width:120px"></div>';
@@ -1390,28 +1408,114 @@ var ACTIONS = {
     ilAction("setImproveConfig", {minIntervalHours:hours, rev:S.improve.rev}, el, "发布配置已保存");
   }
 };
-/* 改进清单辅助：找条目 / 带 rev 的变更请求（409 时提示刷新并自动重拉） */
+/* 改进清单辅助：找条目 / 带 rev 的变更请求（409 时自动重拉最新 rev 并重试一次，全过程写入可见日志） */
 function ilFind(id){
   if(!S.improve) return null;
   var found = null;
   (S.improve.pending||[]).concat(S.improve.next||[]).forEach(function(x){ if(x.id===id) found = x; });
   return found;
 }
+function ilLogClock(ts){
+  var d = new Date(ts);
+  return pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+}
+function ilLog(kind, text){
+  if(!S.improveLog) S.improveLog = [];
+  var entry = {at: Date.now(), kind: kind||"info", text: String(text==null?"":text)};
+  S.improveLog.push(entry);
+  if(S.improveLog.length > 8) S.improveLog.shift();
+  var line = "[改进清单同步] " + entry.text;
+  try{ if(kind==="bad" || kind==="warn") console.warn(line); else console.info(line); }catch(_e){}
+  return entry;
+}
+function ilApplyList(d, keepGate){
+  if(d && d.list) S.improve = d.list;
+  if(d && d.gate) S.improveGate = d.gate;
+  else if(!keepGate && d && d.list) S.improveGate = null;
+  updateImproveBadge();
+}
+function ilRevOf(d, fallback){
+  if(d && d.list && d.list.rev !== undefined && d.list.rev !== null) return d.list.rev;
+  if(d && d.rev !== undefined && d.rev !== null) return d.rev;
+  return fallback;
+}
 function ilAction(action, params, btn, okMsg){
   btnBusy(btn, true);
-  return request(action, params).then(function(d){
-    S.improve = d.list || S.improve;
-    if(d.gate) S.improveGate = d.gate;
+  var sentRev = params && params.rev !== undefined ? params.rev : null;
+  function success(d, retryNote){
+    if(d && d.list) S.improve = d.list;
+    if(d && d.gate) S.improveGate = d.gate;
     updateImproveBadge();
-    toast(okMsg || (d.msg||"已更新"), "ok");
+    if(d && d.dup && d.unchanged){
+      ilLog("info", action + " 去重命中：未重复写入，rev 保持 " + ilRevOf(d, "?") + "，已返回最新清单");
+    }
+    var msg = okMsg || (d && d.msg) || "已更新";
+    if(retryNote) msg += "（" + retryNote + "）";
+    toast(msg, "ok");
     renderImprove();
     return d;
-  }).catch(function(e){
-    if(e.code===409){ toast("清单已被修改（可能是 DSH 任务刚写入），已自动刷新，请重试","bad"); }
-    else toast(e.message,"bad");
-    request("listImprovements").then(function(d){ S.improve = d.list||null; S.improveGate = d.gate||null; updateImproveBadge(); renderImprove(); }).catch(function(){});
+  }
+  function failAfterRetry(secondErr){
+    if(secondErr && secondErr.code === 409){
+      ilLog("bad", "自动重试仍返回 409 rev_conflict，已停止自动重试；请查看最新清单确认后再操作");
+      toast("自动重试仍冲突（409），已停止自动重试，请确认最新清单后再操作", "bad");
+      return request("listImprovements").then(function(d3){
+        ilApplyList(d3);
+        ilLog("info", "再次重拉最新清单 rev=" + ilRevOf(d3, "?") + "（仅刷新，不再重试）");
+        renderImprove();
+        return null;
+      }, function(refreshErr2){
+        if(secondErr.list){ S.improve = secondErr.list; S.improveGate = null; updateImproveBadge(); }
+        ilLog("bad", "重拉最新清单失败：" + ((refreshErr2 && refreshErr2.message) || "未知错误") + "；已用 409 响应附带的清单刷新展示");
+        renderImprove();
+        return null;
+      });
+    }
+    ilLog("bad", "自动重试失败：" + ((secondErr && secondErr.message) || "未知错误"));
+    toast((secondErr && secondErr.message) || "自动重试失败", "bad");
+    renderImprove();
     return null;
-  }).then(function(){ btnBusy(btn,false); });
+  }
+  return request(action, params).then(function(d){
+    return success(d, "");
+  }, function(firstErr){
+    if(!firstErr || firstErr.code !== 409){
+      if(firstErr) toast((firstErr && firstErr.message) || "操作失败", "bad");
+      return null;
+    }
+    var firstRev = ilRevOf(firstErr, "?");
+    ilLog("warn", action + " 返回 409 rev_conflict：提交 rev=" + sentRev + "，服务端最新 rev=" + firstRev + "；开始自动重拉最新清单");
+    toast("清单已被他人修改（409），正在自动重拉最新清单…", "warn");
+    renderImprove();
+    // 409 不直接信任旧快照：先真正调用 listImprovements 重拉，再用最新 rev 重试原操作一次
+    return request("listImprovements").then(function(d){
+      ilApplyList(d);
+      var latest = S.improve && S.improve.rev !== undefined ? S.improve.rev : firstRev;
+      ilLog("info", "已重拉最新清单 rev=" + latest + "；用 rev=" + latest + " 自动重试 " + action + " 一次");
+      renderImprove();
+      var retryParams = {};
+      if(params) for(var k in params) if(Object.prototype.hasOwnProperty.call(params,k)) retryParams[k] = params[k];
+      retryParams.rev = latest;
+      return request(action, retryParams).then(function(d2){
+        var newRev = ilRevOf(d2, latest);
+        var note = "已自动重拉并重试，rev " + sentRev + "→" + newRev;
+        var out = success(d2, note);
+        if(d2 && d2.dup && d2.unchanged){
+          ilLog("ok", "自动重试完成：" + action + " 命中同名去重（未重复写入），最新 rev=" + newRev);
+        } else {
+          ilLog("ok", "自动重试成功：" + action + " 已写入，最新 rev=" + newRev);
+        }
+        renderImprove();
+        return out;
+      }, failAfterRetry);
+    }, function(refreshErr){
+      if(firstErr.list){ S.improve = firstErr.list; S.improveGate = null; updateImproveBadge(); }
+      ilLog("bad", "自动重拉最新清单失败，未执行自动重试：" + ((refreshErr && refreshErr.message) || "未知错误") + "；已用 409 响应附带的清单刷新展示");
+      toast("自动重拉最新清单失败，请检查网络后手动刷新", "bad");
+      renderImprove();
+      return null;
+    });
+  }).then(function(res){ btnBusy(btn, false); return res; }, function(err){ btnBusy(btn, false); throw err; });
 }
 function ilTestDialog(it, result){
   var isPass = result === "passed";
