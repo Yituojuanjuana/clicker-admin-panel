@@ -836,6 +836,7 @@ function renderUserRows(){
       if(u.createdAt) meta.push('<span>注册 '+fmtDate(u.createdAt)+'</span>');
       if(!u.lastLoginAt && !u.lastSeenAt) meta.push('<span>从未登录</span>');
       else if(!u.lastLoginAt) meta.push('<span>在线活跃</span>');
+      if(u.lastClientVersion) meta.push('<span>客户端 v'+esc(u.lastClientVersion)+'</span>');
       var tags = "";
       if(u.blocked) tags += '<span class="tag bad">已封禁</span>';
       else if(!af.length) tags += '<span class="tag off">无订阅</span>';
@@ -889,6 +890,7 @@ function openUser(id){
   h += kv("最近在线", u.lastSeenAt ? fmtDT(u.lastSeenAt) : "—");
   h += kv("登录次数", (u.loginCount || 0) + " 次");
   h += kv("设备绑定", (u.machineCount||0)+" / "+(u.maxDevices||1)+((u.deviceInfo && u.deviceInfo.hostname) ? "（"+u.deviceInfo.hostname+"）" : ""));
+  h += kv("客户端版本", u.lastClientVersion ? ("v"+esc(u.lastClientVersion)+(u.lastClientVersionAt ? "（"+fmtDT(u.lastClientVersionAt)+" 上报）" : "")) : "—（旧客户端未上报）");
   h += kv("账号状态", u.blocked ? "已封禁" : "正常");
   h += '</div>';
 
