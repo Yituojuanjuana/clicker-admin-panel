@@ -1517,32 +1517,6 @@ function ilAction(action, params, btn, okMsg){
     });
   }).then(function(res){ btnBusy(btn, false); return res; }, function(err){ btnBusy(btn, false); throw err; });
 }
-function ilTestDialog(it, result){
-  var isPass = result === "passed";
-  return new Promise(function(resolve){
-    var m = $("modal");
-    m.innerHTML = '<div class="modal-card il-test-card"><h3>'+(isPass?'登记真机实测通过':'登记实测不通过')+'</h3>'+
-      '<p>'+esc(it.title)+'</p>'+
-      '<div class="field"><label>实测人（必填）</label><input id="ilt-by" class="inp" maxlength="80" value="'+esc(it.testedBy||"")+'" placeholder="如：张三"></div>'+
-      '<div class="field"><label>实测设备（必填）</label><input id="ilt-device" class="inp" maxlength="200" value="'+esc(it.testDevice||"")+'" placeholder="如：Windows 11 台式机 / iPhone 15"></div>'+
-      (isPass
-        ? '<div class="field"><label>实测备注（可选）</label><textarea id="ilt-note" class="inp" maxlength="2000">'+esc(it.testNote||"")+'</textarea></div>'
-        : '<div class="field"><label>不通过原因（必填）</label><textarea id="ilt-note" class="inp" maxlength="2000" placeholder="哪里没通过、怎么复现"></textarea></div>')+
-      '<div class="row"><button class="btn" data-m="0">取消</button><button class="btn '+(isPass?'primary':'danger')+'" data-m="1">'+(isPass?'确认通过':'确认不通过')+'</button></div></div>';
-    m.classList.add("on");
-    m.onclick = function(e){
-      var b = e.target.closest("[data-m]");
-      if(!b) return;
-      if(b.getAttribute("data-m") === "0"){ m.classList.remove("on"); m.onclick=null; resolve(null); return; }
-      var by = $("ilt-by").value.trim(), device = $("ilt-device").value.trim(), note = $("ilt-note").value.trim();
-      if(!by){ toast("请填写实测人","bad"); return; }
-      if(!device){ toast("请填写实测设备","bad"); return; }
-      if(!isPass && !note){ toast("请填写不通过原因","bad"); return; }
-      m.classList.remove("on"); m.onclick=null;
-      resolve({testedBy:by, testDevice:device, testNote:note});
-    };
-  });
-}
 function ilEditDialog(it){
   return new Promise(function(resolve){
     var m = $("modal");
@@ -1576,17 +1550,9 @@ function ilEditDialog(it){
 function ilRecordTest(el, result){
   var it = ilFind(el.getAttribute("data-id"));
   if(!it) return;
-  if(result === "passed"){
-    ilAction("recordImproveTest", {id:it.id, testStatus:"passed", rev:S.improve.rev, testedAt:Date.now()}, el, "已登记：真机实测通过");
-    return;
-  }
-  ilTestDialog(it, result).then(function(d){
-    if(!d) return;
-    ilAction("recordImproveTest", {id:it.id, testStatus:result, rev:S.improve.rev,
-      testedBy:d.testedBy, testedAt:Date.now(), testDevice:d.testDevice, testNote:d.testNote,
-      artifactPath:it.artifactPath||"", artifactSha256:it.artifactSha256||"", artifactVersion:it.artifactVersion||""},
-      el, result==="passed" ? "已登记：真机实测通过" : "已登记：实测不通过");
-  });
+  // 真机实测通过或不通过都一键登记：不要求填写理由、设备或姓名。
+  ilAction("recordImproveTest", {id:it.id, testStatus:result, rev:S.improve.rev, testedAt:Date.now()},
+    el, result==="passed" ? "已登记：真机实测通过" : "已登记：实测不通过");
 }
 // 目标版本批次自动推算：每次按当前云端最新版本号 patch+1 现算（不写死、不沿用旧 targetVersion；版本号随每天发布变化）。
 function ilNextBatch(){
