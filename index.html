@@ -651,23 +651,23 @@ function renderImprove(){
     logRows += '<div class="il-log-row '+esc(e.kind||"info")+'"><span class="il-log-time">'+esc(ilLogClock(e.at))+'</span><span>'+esc(e.text)+'</span></div>';
   });
   h += '<div class="sect"><div class="sect-head"><h3>同步日志</h3><span class="hint">改进清单写入与 409 冲突自动重拉/重试记录（最新在上）</span></div><div class="card il-cas-log" id="il-cas-log">'+logRows+'</div></div>';
-  h += '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">控制 DSH 20:00 实现任务收尾时的行为</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">发布由管理员手动下发指令，不再按时间自动执行</span></div>';
   h += '<div class="card form">';
-  h += '<div class="field full"><div class="il-gate ok">实测全部通过（同 targetVersion 全组 passed）→ 下一个 20:00 任务自动执行：发布新版本 → 合并 main → 清空下版本改进清单 → 更新项目说明（无需管理员开关）</div></div>';
-  h += '<div class="field"><label>两次自动发布最小间隔（小时）</label><input id="il-hours" class="inp" type="number" min="0" max="168" step="1" value="'+esc(String(il.config.minIntervalHours))+'" style="width:120px"></div>';
+  h += '<div class="field full"><div class="il-gate ok">实测全部通过（同 targetVersion 全组 passed）后，由管理员下发发布指令：发布新版本 → 合并 main → 清空下版本改进清单 → 更新项目说明。系统不会按时间自动发布。</div></div>';
+  h += '<div class="field"><label>最小发布间隔（小时，历史兼容字段）</label><input id="il-hours" class="inp" type="number" min="0" max="168" step="1" value="'+esc(String(il.config.minIntervalHours))+'" style="width:120px"></div>';
   h += '<div class="field full"><button class="btn primary" data-act="save-improve-config">保存配置</button></div>';
   h += '</div></div>';
 
-  h += '<div class="sect"><div class="sect-head"><h3>下版本改进清单</h3><span class="hint">DSH 20:00 实现任务从这里读取工作项</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>下版本改进清单</h3><span class="hint">Codex / DSH 实施指令从这里读取工作项</span></div>';
   h += '<div class="card il-card">';
 if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
   else {
-    // 新排入的在最前；界面不展示版本号（targetVersion 仍随条目存储，供 DSH 20:00 任务读取）
+    // 新排入的在最前；界面不展示版本号（targetVersion 仍随条目存储，供 Codex/DSH 实施指令读取）
     h += '<div style="margin:14px 4px 6px"><span class="hint">共 '+next.length+' 项</span></div>';
     if(S.improveGate && S.improveGate.groups && S.improveGate.groups.length){
       S.improveGate.groups.forEach(function(g){
         var txt = g.ready
-          ? '全部实测通过 · 下一个 20:00 任务将自动发布（无需管理员开关）'
+          ? '全部实测通过 · 可下发发布指令（系统不会按时间自动发布）'
           : ('发布门槛未达：'+g.passed+'/'+g.total+' 已实测通过，还有 '+g.blockers.length+' 条未到 passed，整版不发布');
         h += '<div class="il-gate '+(g.ready?'ok':'bad')+'">'+esc(txt)+'</div>';
       });
@@ -698,7 +698,7 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
   }
   h += '</div></div>';
 
-  h += '<div class="sect"><div class="sect-head"><h3>添加改进项</h3><span class="hint">手动添加的建议与 DSH 09:00 自动建议一样进入待改进清单</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>添加改进项</h3><span class="hint">管理员手动添加；发布后代理扫描的建议也会进入待改进清单</span></div>';
   h += '<div class="card form">';
   h += '<div class="field full"><label>标题（必填，一句话说清要改进什么）</label><input id="il-new-title" class="inp" maxlength="200" placeholder="如：播放器在长视频拖动进度条时卡顿"></div>';
   h += '<div class="field full" style="max-width:260px"><label>重要程度</label><select id="il-new-importance" class="inp"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div>';
@@ -707,16 +707,18 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
   h += '<div class="field full"><button class="btn primary" data-act="il-add">添加到待改进清单</button></div>';
   h += '</div></div>';
 
-  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">DSH 09:00 建议任务自动写入，也可在上方手动添加；挑选后放进下版本清单</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">管理员手动添加或发布后代理扫描写入；挑选后放进下版本清单</span></div>';
   h += '<div class="card il-card">';
   if(!pending.length) h += '<div class="empty">待改进清单是空的</div>';
   else pending.forEach(function(it){
-    var srcTxt = it.source||"dsh-daily";
+    var srcTxt = it.source||"admin";
+    var srcAvatar = srcTxt==="admin" ? "管" : (srcTxt==="codex-post-release" ? "C" : (srcTxt==="dsh-post-release" ? "D" : "建"));
+    var srcLabel = srcTxt==="admin" ? "管理员手动" : (srcTxt==="codex-post-release" ? "Codex 发布扫描" : (srcTxt==="dsh-post-release" ? "DSH 发布扫描" : (srcTxt==="dsh-daily" ? "DSH 每日建议" : srcTxt)));
     var imp = IMPROVE_IMPORTANCE[ilImpKey(it)];
     h += '<div class="urow il" style="cursor:default">'+
-      '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(srcTxt==="admin"?"管":"建")+'</div>'+
+      '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(srcAvatar)+'</div>'+
       '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span>'+
-      '<span class="'+imp.c+' il-imp-tag">重要程度 '+imp.t+'</span><span class="tag">'+esc(srcTxt==="admin"?"管理员手动":srcTxt)+'</span></div>'+
+      '<span class="'+imp.c+' il-imp-tag">重要程度 '+imp.t+'</span><span class="tag">'+esc(srcLabel)+'</span></div>'+
       (it.detail ? '<div class="meta"><span class="lbl">说明：</span>'+esc(it.detail)+'</div>' : '')+
       (it.accept ? '<div class="meta"><span class="lbl">验收：</span>'+esc(it.accept)+'</div>' : '')+
       '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
@@ -1387,7 +1389,7 @@ var ACTIONS = {
   "il-move-back": function(el){
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
-    confirmBox("退回待改进","把「"+it.title+"」退回待改进清单？DSH 20:00 实现任务将不再处理它。",false).then(function(ok){
+    confirmBox("退回待改进","把「"+it.title+"」退回待改进清单？Codex / DSH 实施指令将不再处理它。",false).then(function(ok){
       if(ok) ilAction("updateImprovement", {id:it.id, op:"moveBack", rev:S.improve.rev}, el, "已退回待改进清单");
     });
   },
