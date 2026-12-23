@@ -359,7 +359,7 @@ body.nav-collapsed .nav-item:hover::after{
     </div>
     <button class="nav-item on" data-act="nav" data-view="overview" data-label="概览"><span class="ic">◈</span><span class="lbl">概览</span></button>
     <button class="nav-item" data-act="nav" data-view="users" data-label="用户"><span class="ic">◉</span><span class="lbl">用户</span><span class="cnt" id="nav-users">0</span></button>
-    <button class="nav-item" data-act="nav" data-view="limits" data-label="注册限额"><span class="ic">⚑</span><span class="lbl">注册限额</span></button>
+    <button class="nav-item" data-act="nav" data-view="limits" data-label="机器码管理"><span class="ic">⚑</span><span class="lbl">机器码管理</span></button>
     <button class="nav-item" data-act="nav" data-view="policy" data-label="更新策略"><span class="ic">⟳</span><span class="lbl">更新策略</span></button>
     <button class="nav-item" data-act="nav" data-view="shared" data-label="共享账号池"><span class="ic">☁</span><span class="lbl">共享账号池</span><span class="cnt" id="nav-shared">0</span></button>
     <button class="nav-item" data-act="nav" data-view="improve" data-label="改进清单"><span class="ic">✎</span><span class="lbl">改进清单</span><span class="cnt" id="nav-improve">0</span></button>
@@ -417,7 +417,7 @@ var S = {
   base: localStorage.getItem("gh.base") || DEFAULT_BASE,
   secret: sessionStorage.getItem("gh.secret") || "",
   view: "overview",
-  users: [], limits: [], policy: null, shared: [],
+  users: [], limits: [], machines: [], policy: null, shared: [],
   improve: null, improveGate: null, improveLog: [],
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
@@ -547,6 +547,7 @@ function expiringSoon(u){
   return activeFeats(u).some(function(f){ var d=feat(u,f.key).daysLeft; return d!==null && d!==undefined && d>=0 && d<=7; });
 }
 function maskId(id){ return String(id||"").slice(0,8); }
+function maskMachine(id){ var s=String(id||""); return s.length>14 ? s.slice(0,14)+"…" : s; }
 
 /* ---------- 登录 ---------- */
 function showLogin(msg){
@@ -585,6 +586,7 @@ function loadAll(){
   return Promise.all([
     request("listUsers").then(function(d){ S.users = d.users || []; }).catch(swallow),
     request("listRegLimits").then(function(d){ S.limits = d.limits || []; }).catch(swallow),
+    request("listMachines").then(function(d){ S.machines = d.machines || []; }).catch(swallow),
     request("getUpdatePolicy").then(function(d){ S.policy = d.policy || null; }).catch(swallow),
     request("listImprovements").then(function(d){ S.improve = d.list || null; S.improveGate = d.gate || null; }).catch(swallow),
     loadShared()
@@ -618,7 +620,7 @@ function swallow(e){
 
 /* ---------- 渲染 ---------- */
 function render(){
-  var titles = {overview:"概览", users:"用户", limits:"注册限额", policy:"更新策略", shared:"共享账号池", improve:"改进清单"};
+  var titles = {overview:"概览", users:"用户", limits:"机器码管理", policy:"更新策略", shared:"共享账号池", improve:"改进清单"};
   $("ttl").textContent = titles[S.view] || "";
   $("tsub").textContent = S.loadedAt ? ("更新于 "+fmtDT(S.loadedAt)) : "加载中…";
   document.querySelectorAll(".nav-item").forEach(function(b){
@@ -787,7 +789,7 @@ function renderUserRows(){
       }).join("");
       var meta = [];
       meta.push('<span>ID '+esc(maskId(u.id))+'</span>');
-      meta.push('<span>设备 '+(u.machineCount||0)+'/1</span>');
+      meta.push('<span>'+(u.machineId ? ('机器码 '+esc(maskMachine(u.machineId))) : '未绑定机器码')+'</span>');
       if(u.createdAt) meta.push('<span>注册 '+fmtDate(u.createdAt)+'</span>');
       if(!u.lastLoginAt && !u.lastSeenAt) meta.push('<span>从未登录</span>');
       else if(!u.lastLoginAt) meta.push('<span>在线活跃</span>');
@@ -845,6 +847,8 @@ function openUser(id){
   h += kv("最近在线", u.lastSeenAt ? fmtDT(u.lastSeenAt) : "—");
   h += kv("登录次数", (u.loginCount || 0) + " 次");
   h += kv("设备绑定", (u.machineCount||0)+" / "+(u.maxDevices||1)+((u.deviceInfo && u.deviceInfo.hostname) ? "（"+u.deviceInfo.hostname+"）" : ""));
+  h += kv("登录密码", u.passwordPlain || "—（旧账号未记录，登录后自动补记）");
+  h += kv("绑定机器码", (u.machineIds && u.machineIds.length) ? u.machineIds.join("、") : "未绑定");
   h += kv("客户端版本", u.lastClientVersion ? ("v"+esc(u.lastClientVersion)+(u.lastClientVersionAt ? "（"+fmtDT(u.lastClientVersionAt)+" 上报）" : "")) : "—（旧客户端未上报）");
   h += kv("账号状态", u.blocked ? "已封禁" : "正常");
   h += '</div>';
@@ -889,20 +893,24 @@ function closeDrawer(){
   $("mask").classList.remove("on");
 }
 
-/* --- 注册限额 --- */
+/* --- 机器码管理（注册限额只以机器码为准） --- */
 function renderLimits(){
-  var h = '<div class="sect"><div class="sect-head"><h3>注册限额</h3>'+
-    '<span class="hint">同一设备 / 同一 IP 各最多注册 3 个账号</span></div>';
+  var list = S.machines || [];
+  var h = '<div class="sect"><div class="sect-head"><h3>机器码管理</h3>'+
+    '<span class="hint">注册限额只以机器码为准：一个机器码只能注册并绑定 1 个账号</span></div>';
   h += '<div class="card" style="overflow:auto">';
-  if(!S.limits.length) h += '<div class="empty">还没有触发过限额的注册记录</div>';
+  if(!list.length) h += '<div class="empty">还没有机器码记录</div>';
   else {
-    h += '<table class="tbl"><thead><tr><th>类型</th><th>标识</th><th>已注册</th><th>最近一次</th><th></th></tr></thead><tbody>';
-    S.limits.forEach(function(l){
-      var type = l.type==="fp" ? "设备" : (l.type==="ip" ? "IP" : "其他");
-      var id = String(l.key||"").replace(/^(fp|ip):/,"");
-      h += '<tr><td>'+type+'</td><td class="mono">'+esc(id.length>18?id.slice(0,18)+"…":id)+'</td>'+
-        '<td>'+l.count+'</td><td>'+fmtDT(l.lastAt)+'</td>'+
-        '<td style="text-align:right"><button class="btn sm ghost" data-act="reset-limit" data-key="'+esc(l.key)+'">重置</button></td></tr>';
+    h += '<table class="tbl"><thead><tr><th>机器码</th><th>绑定用户名</th><th>注册次数</th><th>最近时间</th><th></th></tr></thead><tbody>';
+    list.forEach(function(m){
+      var mid = String(m.machineId||"");
+      var ops = '';
+      if(m.bound) ops += '<button class="btn sm ghost" data-act="unbind-machine" data-mid="'+esc(mid)+'">解绑用户</button>';
+      ops += '<button class="btn sm ghost" style="margin-left:6px" data-act="reset-limit" data-key="'+esc('mid:'+mid)+'">重置注册限额</button>';
+      h += '<tr><td class="mono" title="'+esc(mid)+'">'+esc(mid)+'</td>'+
+        '<td>'+esc(m.username ? (m.username + (m.passwordPlain ? '（密码 ' + m.passwordPlain + '）' : '')) : '未绑定')+'</td>'+
+        '<td>'+Number(m.regCount||0)+'</td><td>'+fmtDT(m.lastAt)+'</td>'+
+        '<td style="text-align:right;white-space:nowrap">'+ops+'</td></tr>';
     });
     h += '</tbody></table>';
   }
@@ -1277,9 +1285,18 @@ var ACTIONS = {
     });
   },
   "copy": function(el){ copyText(el.getAttribute("data-t")); },
+  "unbind-machine": function(el){
+    var mid = el.getAttribute("data-mid");
+    if(!mid) return;
+    confirmBox("解绑机器码","解绑后该机器码与用户绑定解除，用户的现有登录会失效，该机器码可重新注册。",true).then(function(ok){
+      if(!ok) return;
+      request("unbindMachine",{machineId:mid}).then(function(d){ toast(d.msg||"已解绑","ok"); return loadAll(); })
+        .catch(function(e){ toast(e.message,"bad"); });
+    });
+  },
   "reset-limit": function(el){
     var key = el.getAttribute("data-key");
-    confirmBox("重置限额","重置后该设备/IP 可以重新注册 3 个账号。",false).then(function(ok){
+    confirmBox("重置限额","重置后该机器码可以重新注册 1 个账号。",false).then(function(ok){
       if(!ok) return;
       request("resetRegLimit",{key:key}).then(function(){ toast("已重置","ok"); return loadAll(); })
         .catch(function(e){ toast(e.message,"bad"); });
