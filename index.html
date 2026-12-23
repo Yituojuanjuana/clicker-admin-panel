@@ -846,10 +846,8 @@ function openUser(id){
   h += '<div class="card kv" style="border:1px solid var(--line2);box-shadow:none;margin-bottom:16px">';
   h += kv("注册时间", fmtDate(u.createdAt));
   h += kv("当前状态", u.online ? "在线" : "离线");
-  h += kv("最近登录", u.lastLoginAt ? fmtDT(u.lastLoginAt) : (u.lastSeenAt ? "未正式登录（最近在线 "+fmtDT(u.lastSeenAt)+"）" : "从未登录"));
   h += kv("最近在线", u.lastSeenAt ? fmtDT(u.lastSeenAt) : "—");
   h += kv("登录次数", (u.loginCount || 0) + " 次");
-  h += kv("设备绑定", (u.machineCount||0)+" / "+(u.maxDevices||1)+((u.deviceInfo && u.deviceInfo.hostname) ? "（"+u.deviceInfo.hostname+"）" : ""));
   h += kv("登录密码", u.passwordPlain || "—（旧账号未记录，登录后自动补记）");
   h += kv("绑定机器码", (u.machineIds && u.machineIds.length) ? u.machineIds.join("、") : "未绑定");
   h += kv("客户端版本", u.lastClientVersion ? ("v"+esc(u.lastClientVersion)+(u.lastClientVersionAt ? "（"+fmtDT(u.lastClientVersionAt)+" 上报）" : "")) : "—（旧客户端未上报）");
