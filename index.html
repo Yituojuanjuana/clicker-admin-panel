@@ -419,6 +419,7 @@ var S = {
   view: "overview",
   users: [], limits: [], machines: [], policy: null, shared: [],
   improve: null, improveGate: null, improveLog: [],
+  diag: null, diagErr: "",
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
   loadedAt: 0, busy: false, ip: ""
@@ -588,6 +589,7 @@ function loadAll(){
     request("listRegLimits").then(function(d){ S.limits = d.limits || []; }).catch(swallow),
     request("listMachines").then(function(d){ S.machines = d.machines || []; }).catch(swallow),
     request("getUpdatePolicy").then(function(d){ S.policy = d.policy || null; }).catch(swallow),
+    request("getDiagnostics").then(function(d){ S.diag = d; S.diagErr = ""; }).catch(function(e){ S.diag = null; S.diagErr = (e && e.message) || "加载失败"; if(e && (e.code===403 || e.code===429)) toast(e.message,"bad"); }),
     request("listImprovements").then(function(d){ S.improve = d.list || null; S.improveGate = d.gate || null; }).catch(swallow),
     loadShared()
   ]).then(function(){
@@ -731,6 +733,27 @@ function renderOverview(){
   h += kv("出口 IP", S.ip || "—");
   h += kv("更新版本", S.policy ? (S.policy.version || "—") : "—");
   h += kv("强制更新", S.policy ? (S.policy.force ? "是" : "否") : "—");
+  h += '</div></div>';
+
+  h += '<div class="sect"><div class="sect-head"><h3>授权与任务票据诊断</h3><span class="hint">只读 · 按 UTC 当日统计</span></div><div class="card kv">';
+  if(S.diagErr){
+    h += '<div class="k">诊断</div><div class="v"><span class="tag bad">加载失败</span> '+esc(S.diagErr)+'</div>';
+  } else if(!S.diag){
+    h += '<div class="k">诊断</div><div class="v">加载中…</div>';
+  } else {
+    var dg = S.diag, tt = dg.taskTickets || {};
+    var signingOk = dg.signing === "ready";
+    h += '<div class="k">授权签名</div><div class="v">'+(signingOk ? '<span class="tag on">ready</span>' : '<span class="tag bad">缺失（LICENSE_SIGNING_KEY 未配置或无效）</span>')+'</div>';
+    h += kv("每日任务额度", String(dg.taskDailyLimit != null ? dg.taskDailyLimit : "—"));
+    h += kv("今日票据签发 / 消费 / 失败", String(tt.issued||0)+" / "+String(tt.consumed||0)+" / "+String(tt.failed||0));
+    if(dg.ticketErr) h += kv("票据统计异常", dg.ticketErr);
+    var fails = tt.recentFailures || [];
+    if(fails.length){
+      h += '<div class="k">最近失败</div><div class="v">'+fails.map(function(f){
+        return '<div style="margin-bottom:4px">'+esc(fmtDT(f.usedAt))+' · jti '+esc(String(f.jti||"").slice(0,12))+' · '+esc(f.feature||"")+'/'+esc(f.action||"")+' · '+esc(f.reason||"无原因")+'</div>';
+      }).join("")+'</div>';
+    }
+  }
   h += '</div></div>';
 
   $("view").innerHTML = h;
