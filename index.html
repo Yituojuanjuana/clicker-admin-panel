@@ -633,12 +633,9 @@ function render(){
 }
 
 /* --- 改进清单 --- */
-var IMPROVE_STATUS = {todo:{t:"待处理",c:"tag on"}, doing:{t:"进行中",c:"tag warn"}, built:{t:"待真机实测",c:"tag warn"}, passed:{t:"实测通过·待发布",c:"tag on"}, done:{t:"已完成",c:"tag off"}, failed:{t:"未通过",c:"tag bad"}};
 var IMPROVE_IMPORTANCE = {high:{t:"高",c:"tag bad",r:0}, medium:{t:"中",c:"tag warn",r:1}, low:{t:"低",c:"tag off",r:2}};
 function ilImpKey(it){ var k=String((it&&it.importance)||"").toLowerCase(); return IMPROVE_IMPORTANCE[k]?k:"medium"; }
 function ilImpRank(it){ return IMPROVE_IMPORTANCE[ilImpKey(it)].r; }
-var IMPROVE_TEST = {untested:{t:"未实测",c:"tag off"}, passed:{t:"实测通过",c:"tag on"}, failed:{t:"实测不通过",c:"tag bad"}};
-function ilTestKey(it){ var k=String((it&&it.testStatus)||"").toLowerCase(); return IMPROVE_TEST[k]?k:"untested"; }
 function renderImprove(){
   var il = S.improve;
   if(!il){ $("view").innerHTML = '<div class="err">改进清单加载失败 <button class="btn sm ghost" data-act="reload-improve">重试</button></div>'; return; }
@@ -651,64 +648,15 @@ function renderImprove(){
     logRows += '<div class="il-log-row '+esc(e.kind||"info")+'"><span class="il-log-time">'+esc(ilLogClock(e.at))+'</span><span>'+esc(e.text)+'</span></div>';
   });
   h += '<div class="sect"><div class="sect-head"><h3>同步日志</h3><span class="hint">改进清单写入与 409 冲突自动重拉/重试记录（最新在上）</span></div><div class="card il-cas-log" id="il-cas-log">'+logRows+'</div></div>';
-  h += '<div class="sect"><div class="sect-head"><h3>发布配置</h3><span class="hint">发布由管理员手动下发指令，不再按时间自动执行</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>添加改进项</h3><span class="hint">第一行写标题，下面补充说明；可另起一行写「验收：...」</span></div>';
   h += '<div class="card form">';
-  h += '<div class="field full"><div class="il-gate ok">实测全部通过（同 targetVersion 全组 passed）后，由管理员下发发布指令：发布新版本 → 合并 main → 清空下版本改进清单 → 更新项目说明。系统不会按时间自动发布。</div></div>';
-  h += '<div class="field"><label>最小发布间隔（小时，历史兼容字段）</label><input id="il-hours" class="inp" type="number" min="0" max="168" step="1" value="'+esc(String(il.config.minIntervalHours))+'" style="width:120px"></div>';
-  h += '<div class="field full"><button class="btn primary" data-act="save-improve-config">保存配置</button></div>';
+  h += '<div class="field full"><textarea id="il-new-text" class="inp" maxlength="7000" style="min-height:150px" placeholder="第一行：要改进什么（必填，≤200 字）&#10;下面：现象、影响、期望（可选）&#10;验收：什么样算做完（可选）"></textarea></div>';
+  h += '<div class="field full" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><select id="il-new-importance" class="inp" style="max-width:160px"><option value="high">重要程度：高</option><option value="medium" selected>重要程度：中</option><option value="low">重要程度：低</option></select><button class="btn primary" data-act="il-add">添加</button></div>';
   h += '</div></div>';
 
-  h += '<div class="sect"><div class="sect-head"><h3>下版本改进清单</h3><span class="hint">Codex / DSH 实施指令从这里读取工作项</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">管理员手动添加或发布后代理扫描写入；选中后交给代理实施</span></div>';
   h += '<div class="card il-card">';
-if(!next.length) h += '<div class="empty">还没有排入下版本的改进项——从下面的待改进清单里挑选</div>';
-  else {
-    // 新排入的在最前；界面不展示版本号（targetVersion 仍随条目存储，供 Codex/DSH 实施指令读取）
-    h += '<div style="margin:14px 4px 6px"><span class="hint">共 '+next.length+' 项</span></div>';
-    if(S.improveGate && S.improveGate.groups && S.improveGate.groups.length){
-      S.improveGate.groups.forEach(function(g){
-        var txt = g.ready
-          ? '全部实测通过 · 可下发发布指令（系统不会按时间自动发布）'
-          : ('发布门槛未达：'+g.passed+'/'+g.total+' 已实测通过，还有 '+g.blockers.length+' 条未到 passed，整版不发布');
-        h += '<div class="il-gate '+(g.ready?'ok':'bad')+'">'+esc(txt)+'</div>';
-      });
-    }
-    if(next.length && next.every(function(x){ return x.status==="done"; }))
-      h += '<div style="margin:0 4px 8px"><button class="btn sm ghost" data-act="il-clear-next">清空已发布的下版本改进清单</button></div>';
-    next.forEach(function(it){
-      var st = IMPROVE_STATUS[it.status||"todo"]||IMPROVE_STATUS.todo;
-      var tk = ilTestKey(it), tt = IMPROVE_TEST[tk], imk = ilImpKey(it), imp = IMPROVE_IMPORTANCE[imk];
-      h += '<div class="urow il" style="cursor:default">'+
-        '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(String(it.id||"").slice(-4))+'</div>'+
-        '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span>'+
-        '<span class="'+imp.c+' il-imp-tag">重要程度 '+imp.t+'</span>'+
-        '<span class="'+st.c+'">'+st.t+'</span><span class="'+tt.c+'">'+tt.t+'</span></div>'+
-        (it.result ? '<div class="meta"><span class="lbl">结果：</span>'+esc(it.result)+'</div>' : '')+
-        (it.artifactPath ? '<div class="meta"><span class="lbl">安装包：</span><span class="il-path">'+esc(it.artifactPath)+'</span></div>' : '')+
-        (it.artifactSha256 ? '<div class="meta"><span class="lbl">SHA256：</span><span class="il-sha">'+esc(it.artifactSha256)+'</span></div>' : '')+
-        (it.artifactVersion ? '<div class="meta"><span class="lbl">构建版本：</span>'+esc(it.artifactVersion)+'</div>' : '')+
-        ((it.testedBy || it.testedAt) ? '<div class="meta"><span class="lbl">实测：</span>'+esc(it.testedBy||"")+(it.testedAt ? ' · '+fmtDT(it.testedAt) : '')+(it.testDevice ? ' · '+esc(it.testDevice) : '')+'</div>' : '')+
-        (it.testNote ? '<div class="meta"><span class="lbl">实测备注：</span>'+esc(it.testNote)+'</div>' : '')+
-        '<div class="meta">排入 '+fmtDT(it.movedAt)+'</div></div>'+
-        '<div class="ops">'+
-        (it.status==="built" ? '<button class="btn sm primary" data-act="il-test-pass" data-id="'+esc(it.id)+'">真机实测通过</button>'+'<button class="btn sm danger" data-act="il-test-fail" data-id="'+esc(it.id)+'">实测不通过</button>' : '')+
-        '<button class="btn sm ghost" data-act="il-edit" data-id="'+esc(it.id)+'">编辑</button>'+
-        '<button class="btn sm ghost" data-act="il-move-back" data-id="'+esc(it.id)+'">退回待改进</button>'+
-        '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
-    });
-  }
-  h += '</div></div>';
-
-  h += '<div class="sect"><div class="sect-head"><h3>添加改进项</h3><span class="hint">管理员手动添加；发布后代理扫描的建议也会进入待改进清单</span></div>';
-  h += '<div class="card form">';
-  h += '<div class="field full"><label>标题（必填，一句话说清要改进什么）</label><input id="il-new-title" class="inp" maxlength="200" placeholder="如：播放器在长视频拖动进度条时卡顿"></div>';
-  h += '<div class="field full" style="max-width:260px"><label>重要程度</label><select id="il-new-importance" class="inp"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div>';
-  h += '<div class="field full"><label>详细说明（可选：现象、复现步骤、期望）</label><textarea id="il-new-detail" class="inp" maxlength="5000" placeholder="什么时候出现、怎么触发、现在什么表现、希望变成什么样"></textarea></div>';
-  h += '<div class="field full"><label>验收标准（可选：什么样算做完）</label><input id="il-new-accept" class="inp" maxlength="2000" placeholder="如：拖动 10 次进度无需等待超过 300ms，日志无报错"></div>';
-  h += '<div class="field full"><button class="btn primary" data-act="il-add">添加到待改进清单</button></div>';
-  h += '</div></div>';
-
-  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">管理员手动添加或发布后代理扫描写入；挑选后放进下版本清单</span></div>';
-  h += '<div class="card il-card">';
+  h += '<div style="margin:0 4px 10px"><span class="hint">已交给代理实施：'+next.length+' 条（后台清单，Codex / DSH 实施指令读取）</span></div>';
   if(!pending.length) h += '<div class="empty">待改进清单是空的</div>';
   else pending.forEach(function(it){
     var srcTxt = it.source||"admin";
@@ -724,7 +672,7 @@ if(!next.length) h += '<div class="empty">还没有排入下版本的改进项�
       '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
       '<div class="ops">'+
       '<button class="btn sm ghost" data-act="il-edit" data-id="'+esc(it.id)+'">编辑</button>'+
-      '<button class="btn sm primary" data-act="il-move-next" data-id="'+esc(it.id)+'">放进下版本</button>'+
+      '<button class="btn sm primary" data-act="il-move-next" data-id="'+esc(it.id)+'">交给代理实施</button>'+
       '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
   });
   h += '</div></div>';
@@ -1355,23 +1303,20 @@ var ACTIONS = {
   },
   "il-add": function(el){
     if(!S.improve) return;
-    var t = $("il-new-title").value.trim();
-    var d = $("il-new-detail").value.trim();
-    var a = $("il-new-accept").value.trim();
+    var it = ilParseItemText($("il-new-text").value);
+    var t = it.title;
     var im = $("il-new-importance") ? $("il-new-importance").value : "medium";
-    if(!t){ toast("标题不能为空","bad"); return; }
+    if(!t){ toast("请在第一行写标题","bad"); return; }
     if(t.length>200){ toast("标题不能超过 200 字","bad"); return; }
-    ilAction("addImprovements", {items:[{title:t, detail:d, accept:a, importance:im, source:"admin"}], rev:S.improve.rev}, el, "已添加到待改进清单")
+    ilAction("addImprovements", {items:[{title:t, detail:it.detail, accept:it.accept, importance:im, source:"admin"}], rev:S.improve.rev}, el, "已添加到待改进清单")
       .then(function(d2){
         if(!d2) return;
         if(d2.dup || (d2.skipped && !d2.added)){ toast("清单里已有同名条目标题，未重复添加","warn"); return; }
-        var t2=$("il-new-title"), d2e=$("il-new-detail"), a2=$("il-new-accept");
-        if(t2) t2.value=""; if(d2e) d2e.value=""; if(a2) a2.value="";
+        var ta=$("il-new-text");
+        if(ta) ta.value="";
         if($("il-new-importance")) $("il-new-importance").value="medium";
       });
   },
-  "il-test-pass": function(el){ ilRecordTest(el, "passed"); },
-  "il-test-fail": function(el){ ilRecordTest(el, "failed"); },
   "il-edit": function(el){
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
@@ -1384,14 +1329,7 @@ var ACTIONS = {
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
     var batch = ilNextBatch();
-    ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:batch, rev:S.improve.rev}, el, "已排入下版本清单");
-  },
-  "il-move-back": function(el){
-    var it = ilFind(el.getAttribute("data-id"));
-    if(!it) return;
-    confirmBox("退回待改进","把「"+it.title+"」退回待改进清单？Codex / DSH 实施指令将不再处理它。",false).then(function(ok){
-      if(ok) ilAction("updateImprovement", {id:it.id, op:"moveBack", rev:S.improve.rev}, el, "已退回待改进清单");
-    });
+    ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:batch, rev:S.improve.rev}, el, "已交给代理实施（"+batch+"）");
   },
   "il-remove": function(el){
     var it = ilFind(el.getAttribute("data-id"));
@@ -1399,17 +1337,6 @@ var ACTIONS = {
     confirmBox("删除改进项","确定删除「"+it.title+"」？删除后不可恢复。",true).then(function(ok){
       if(ok) ilAction("updateImprovement", {id:it.id, op:"remove", rev:S.improve.rev}, el, "已删除");
     });
-  },
-  "il-clear-next": function(el){
-    if(!S.improve || !(S.improve.next||[]).length) return;
-    confirmBox("清空下版本改进清单","已发布（done）的 "+S.improve.next.length+" 条将移出下版本改进清单，是否继续？",true).then(function(ok){
-      if(ok) ilAction("clearNextImprovements", {rev:S.improve.rev}, el, "已清空下版本改进清单");
-    });
-  },
-  "save-improve-config": function(el){
-    var hours = Number($("il-hours").value);
-    if(!(hours>=0 && hours<=168)){ toast("间隔须在 0-168 小时之间","bad"); return; }
-    ilAction("setImproveConfig", {minIntervalHours:hours, rev:S.improve.rev}, el, "发布配置已保存");
   }
 };
 /* 改进清单辅助：找条目 / 带 rev 的变更请求（409 时自动重拉最新 rev 并重试一次，全过程写入可见日志） */
@@ -1530,33 +1457,46 @@ function ilEditDialog(it){
       opts += '<option value="'+x[0]+'"'+(imk===x[0]?" selected":"")+'>'+x[1]+'</option>';
     });
     m.innerHTML = '<div class="modal-card il-edit-card" style="max-width:720px"><h3>编辑改进项</h3>'+
-      '<div class="field"><label>标题（必填）</label><input id="ile-title" class="inp" maxlength="200" value="'+esc(it.title||"")+'"></div>'+
-      '<div class="field" style="max-width:260px"><label>重要程度</label><select id="ile-importance" class="inp">'+opts+'</select></div>'+
-      '<div class="field"><label>详细说明</label><textarea id="ile-detail" class="inp" maxlength="5000">'+esc(it.detail||"")+'</textarea></div>'+
-      '<div class="field"><label>验收标准</label><input id="ile-accept" class="inp" maxlength="2000" value="'+esc(it.accept||"")+'"></div>'+
+      '<div class="field"><label>第一行标题，下面写说明；可另起一行写「验收：...」</label><textarea id="ile-text" class="inp" maxlength="7000" style="min-height:180px">'+esc(ilComposeText(it))+'</textarea></div>'+
+      '<div class="field" style="max-width:200px"><label>重要程度</label><select id="ile-importance" class="inp">'+opts+'</select></div>'+
       '<div class="row"><button class="btn" data-m="0">取消</button><button class="btn primary" data-m="1">保存修改</button></div></div>';
     m.classList.add("on");
     m.onclick = function(e){
       var b = e.target.closest("[data-m]");
       if(!b) return;
       if(b.getAttribute("data-m") === "0"){ m.classList.remove("on"); m.onclick=null; resolve(null); return; }
-      var title = $("ile-title").value.trim();
-      if(!title){ toast("标题不能为空","bad"); return; }
-      if(title.length>200){ toast("标题不能超过 200 字","bad"); return; }
-      var detail = $("ile-detail").value.trim();
-      var accept = $("ile-accept").value.trim();
+      var parsed = ilParseItemText($("ile-text").value);
+      if(!parsed.title){ toast("请在第一行写标题","bad"); return; }
+      if(parsed.title.length>200){ toast("标题不能超过 200 字","bad"); return; }
       var importance = $("ile-importance").value;
       m.classList.remove("on"); m.onclick=null;
-      resolve({title:title, detail:detail, accept:accept, importance:importance});
+      resolve({title:parsed.title, detail:parsed.detail, accept:parsed.accept, importance:importance});
     };
   });
 }
-function ilRecordTest(el, result){
-  var it = ilFind(el.getAttribute("data-id"));
-  if(!it) return;
-  // 真机实测通过或不通过都一键登记：不要求填写理由、设备或姓名。
-  ilAction("recordImproveTest", {id:it.id, testStatus:result, rev:S.improve.rev, testedAt:Date.now()},
-    el, result==="passed" ? "已登记：真机实测通过" : "已登记：实测不通过");
+/* 简化输入：第一非空行是标题，`验收：...` 行单独提取，其余行是详细说明。 */
+function ilParseItemText(text){
+  var lines = String(text==null?"":text).replace(/\r\n?/g, "\n").split("\n");
+  var title = "";
+  var detail = [];
+  var accept = [];
+  lines.forEach(function(line){
+    var t = line.trim();
+    if(!title){
+      if(t) title = t;
+      return;
+    }
+    var m = t.match(/^验收\s*[:：]\s*(.+)$/);
+    if(m){ accept.push(m[1].trim()); return; }
+    detail.push(line.replace(/\s+$/,""));
+  });
+  return {title:title, detail:detail.join("\n").trim(), accept:accept.join("\n").trim()};
+}
+function ilComposeText(it){
+  var lines = [String((it&&it.title)||"")];
+  if(it && String(it.detail||"").trim()) lines.push(String(it.detail).trim());
+  if(it && String(it.accept||"").trim()) lines.push("验收：" + String(it.accept).trim());
+  return lines.join("\n");
 }
 // 目标版本批次自动推算：每次按当前云端最新版本号 patch+1 现算（不写死、不沿用旧 targetVersion；版本号随每天发布变化）。
 function ilNextBatch(){
