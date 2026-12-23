@@ -286,6 +286,7 @@ body.nav-collapsed .nav-item:hover::after{
 .urow.il .ops{display:flex;gap:8px;align-items:center;white-space:nowrap;flex-wrap:wrap;justify-content:flex-end}
 .urow.il .lbl{font-weight:600;color:#475569}
 .urow.il .il-imp-tag{font-weight:600}
+.urow.il .il-check{width:17px;height:17px;margin:0;accent-color:var(--brand);cursor:pointer;flex:0 0 auto}
 .urow.il .il-path,.urow.il .il-sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
 .il-gate{margin:0 16px 8px;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.5}
 .il-gate.ok{background:var(--ok-weak);color:#15803d}
@@ -634,13 +635,14 @@ function render(){
 
 /* --- 改进清单 --- */
 var IMPROVE_IMPORTANCE = {high:{t:"高",c:"tag bad",r:0}, medium:{t:"中",c:"tag warn",r:1}, low:{t:"低",c:"tag off",r:2}};
+var IMPROVE_STATUS = {todo:{t:"待实施",c:"tag warn"}, doing:{t:"实施中",c:"tag warn"}, built:{t:"待真机实测",c:"tag warn"}, passed:{t:"实测通过",c:"tag on"}, failed:{t:"未通过",c:"tag bad"}, done:{t:"已完成",c:"tag off"}};
 function ilImpKey(it){ var k=String((it&&it.importance)||"").toLowerCase(); return IMPROVE_IMPORTANCE[k]?k:"medium"; }
 function ilImpRank(it){ return IMPROVE_IMPORTANCE[ilImpKey(it)].r; }
 function renderImprove(){
   var il = S.improve;
   if(!il){ $("view").innerHTML = '<div class="err">改进清单加载失败 <button class="btn sm ghost" data-act="reload-improve">重试</button></div>'; return; }
   var pending = (il.pending||[]).slice().sort(function(a,b){ return ilImpRank(a)-ilImpRank(b); });
-  var next = il.next||[];
+  var selectedCount = pending.filter(function(x){ return !!x.selected; }).length;
   var h = '';
   var logRows = '';
   if(!(S.improveLog||[]).length) logRows = '<div class="il-log-empty">暂无同步事件</div>';
@@ -654,25 +656,28 @@ function renderImprove(){
   h += '<div class="field full" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><select id="il-new-importance" class="inp" style="max-width:160px"><option value="high">重要程度：高</option><option value="medium" selected>重要程度：中</option><option value="low">重要程度：低</option></select><button class="btn primary" data-act="il-add">添加</button></div>';
   h += '</div></div>';
 
-  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">管理员手动添加或发布后代理扫描写入；选中后交给代理实施</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>待改进清单</h3><span class="hint">勾选后代理只实施勾选项；未勾选只作为建议保留</span></div>';
   h += '<div class="card il-card">';
-  h += '<div style="margin:0 4px 10px"><span class="hint">已交给代理实施：'+next.length+' 条（后台清单，Codex / DSH 实施指令读取）</span></div>';
+  h += '<div style="margin:0 4px 10px"><span class="hint">已勾选：'+selectedCount+' 条（Codex / DSH 只实施勾选项）</span></div>';
   if(!pending.length) h += '<div class="empty">待改进清单是空的</div>';
   else pending.forEach(function(it){
     var srcTxt = it.source||"admin";
     var srcAvatar = srcTxt==="admin" ? "管" : (srcTxt==="codex-post-release" ? "C" : (srcTxt==="dsh-post-release" ? "D" : "建"));
     var srcLabel = srcTxt==="admin" ? "管理员手动" : (srcTxt==="codex-post-release" ? "Codex 发布扫描" : (srcTxt==="dsh-post-release" ? "DSH 发布扫描" : (srcTxt==="dsh-daily" ? "DSH 每日建议" : srcTxt)));
     var imp = IMPROVE_IMPORTANCE[ilImpKey(it)];
+    var stk = String(it.status||"todo"), st = IMPROVE_STATUS[stk]||IMPROVE_STATUS.todo;
+    var locked = !!it.selected && ["doing","built","passed","done"].indexOf(stk)>=0;
     h += '<div class="urow il" style="cursor:default">'+
       '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(srcAvatar)+'</div>'+
-      '<div class="il-main"><div class="nm"><span class="txt">'+esc(it.title)+'</span>'+
-      '<span class="'+imp.c+' il-imp-tag">重要程度 '+imp.t+'</span><span class="tag">'+esc(srcLabel)+'</span></div>'+
+      '<div class="il-main"><div class="nm"><input class="il-check" type="checkbox" data-il-select="'+esc(it.id)+'"'+(it.selected?' checked':'')+(locked?' disabled':'')+' title="'+(locked?'已开始实施，不能取消勾选':'勾选后代理只实施此项')+'">'+
+      '<span class="txt">'+esc(it.title)+'</span>'+
+      '<span class="'+imp.c+' il-imp-tag">重要程度 '+imp.t+'</span><span class="tag">'+esc(srcLabel)+'</span>'+
+      (it.selected ? '<span class="'+st.c+'">'+st.t+'</span>' : '')+'</div>'+
       (it.detail ? '<div class="meta"><span class="lbl">说明：</span>'+esc(it.detail)+'</div>' : '')+
       (it.accept ? '<div class="meta"><span class="lbl">验收：</span>'+esc(it.accept)+'</div>' : '')+
       '<div class="meta">提交于 '+fmtDT(it.createdAt)+'</div></div>'+
       '<div class="ops">'+
       '<button class="btn sm ghost" data-act="il-edit" data-id="'+esc(it.id)+'">编辑</button>'+
-      '<button class="btn sm primary" data-act="il-move-next" data-id="'+esc(it.id)+'">交给代理实施</button>'+
       '<button class="btn sm ghost" data-act="il-remove" data-id="'+esc(it.id)+'">删除</button></div></div>';
   });
   h += '</div></div>';
@@ -1325,12 +1330,6 @@ var ACTIONS = {
       ilAction("updateImprovement", {id:it.id, op:"edit", rev:S.improve.rev, title:d.title, detail:d.detail, accept:d.accept, importance:d.importance}, el, "改进项已保存");
     });
   },
-  "il-move-next": function(el){
-    var it = ilFind(el.getAttribute("data-id"));
-    if(!it) return;
-    var batch = ilNextBatch();
-    ilAction("updateImprovement", {id:it.id, op:"moveNext", targetVersion:batch, rev:S.improve.rev}, el, "已交给代理实施（"+batch+"）");
-  },
   "il-remove": function(el){
     var it = ilFind(el.getAttribute("data-id"));
     if(!it) return;
@@ -1498,22 +1497,6 @@ function ilComposeText(it){
   if(it && String(it.accept||"").trim()) lines.push("验收：" + String(it.accept).trim());
   return lines.join("\n");
 }
-// 目标版本批次自动推算：每次按当前云端最新版本号 patch+1 现算（不写死、不沿用旧 targetVersion；版本号随每天发布变化）。
-function ilNextBatch(){
-  var base = String((S.policy && S.policy.version) || "").replace(/^v/i, "");
-  if(!/^\d+\.\d+\.\d+$/.test(base)){
-    var c = ((S.improve && S.improve.next) || []).map(function(x){ return String(x.targetVersion||""); }).filter(function(v){ return /^\d+\.\d+\.\d+$/.test(v); }).sort(cmpVer);
-    base = c.length ? c[c.length-1] : "1.0.0";
-  }
-  var p = base.split(".").map(function(n){ return parseInt(n,10)||0; });
-  return p[0]+"."+p[1]+"."+(p[2]+1);
-}
-function cmpVer(a, b){
-  var A = String(a).split(".").map(Number), B = String(b).split(".").map(Number);
-  for(var i=0;i<3;i++){ if((A[i]||0)!==(B[i]||0)) return (A[i]||0)-(B[i]||0); }
-  return 0;
-}
-
 /* ---------- 事件绑定 ---------- */
 document.addEventListener("click", function(e){
   var el = e.target.closest("[data-act]");
@@ -1523,6 +1506,13 @@ document.addEventListener("click", function(e){
   if(!fn) return;
   if(name==="open-user" && e.target.closest("[data-act='toggle-sel']")) return;
   fn(el, e);
+});
+document.addEventListener("change", function(e){
+  var cb = e.target.closest("[data-il-select]");
+  if(!cb || !S.improve) return;
+  var on = !!cb.checked;
+  ilAction("updateImprovement", {id:cb.getAttribute("data-il-select"), op:"select", selected:on, rev:S.improve.rev}, null,
+    on ? "已勾选：代理只实施勾选项" : "已取消勾选");
 });
 $("pw").addEventListener("keydown", function(e){ if(e.key==="Enter") doLogin(); });
 $("base-inp").addEventListener("keydown", function(e){ if(e.key==="Enter") doLogin(); });
