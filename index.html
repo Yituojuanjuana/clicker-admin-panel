@@ -791,10 +791,10 @@ function renderUserRows(){
       meta.push('<span>ID '+esc(maskId(u.id))+'</span>');
       meta.push('<span>'+(u.machineId ? ('机器码 '+esc(maskMachine(u.machineId))) : '未绑定机器码')+'</span>');
       if(u.createdAt) meta.push('<span>注册 '+fmtDate(u.createdAt)+'</span>');
-      if(!u.lastLoginAt && !u.lastSeenAt) meta.push('<span>从未登录</span>');
-      else if(!u.lastLoginAt) meta.push('<span>在线活跃</span>');
+      if(u.lastSeenAt) meta.push('<span>最近在线 '+fmtDT(u.lastSeenAt)+'</span>');
+      else if(!u.lastLoginAt) meta.push('<span>从未登录</span>');
       if(u.lastClientVersion) meta.push('<span>客户端 v'+esc(u.lastClientVersion)+'</span>');
-      var tags = "";
+      var tags = u.online ? '<span class="tag on">在线</span>' : '<span class="tag off">离线</span>';
       if(u.blocked) tags += '<span class="tag bad">已封禁</span>';
       else if(!af.length) tags += '<span class="tag off">无订阅</span>';
       else if(expiringSoon(u)) tags += '<span class="tag warn">临期</span>';
@@ -834,8 +834,10 @@ function renderBatchBar(){
 function openUser(id){
   var u = S.users.filter(function(x){ return x.id===id; })[0];
   if(!u) return;
-  S.openUser = u.id;
   var dr = $("drawer");
+  var oldBody = dr.querySelector(".dr-body");
+  var keepScroll = S.openUser === id && oldBody ? oldBody.scrollTop : 0;
+  S.openUser = u.id;
   var h = '<div class="dr-head"><div style="min-width:0"><h3>'+esc(u.username||"(未命名)")+'</h3>'+
     '<div class="id">'+esc(u.id)+'</div></div>'+
     '<button class="dr-close" data-act="close-drawer">×</button></div>';
@@ -843,6 +845,7 @@ function openUser(id){
 
   h += '<div class="card kv" style="border:1px solid var(--line2);box-shadow:none;margin-bottom:16px">';
   h += kv("注册时间", fmtDate(u.createdAt));
+  h += kv("当前状态", u.online ? "在线" : "离线");
   h += kv("最近登录", u.lastLoginAt ? fmtDT(u.lastLoginAt) : (u.lastSeenAt ? "未正式登录（最近在线 "+fmtDT(u.lastSeenAt)+"）" : "从未登录"));
   h += kv("最近在线", u.lastSeenAt ? fmtDT(u.lastSeenAt) : "—");
   h += kv("登录次数", (u.loginCount || 0) + " 次");
@@ -880,10 +883,13 @@ function openUser(id){
     '<button class="btn sm ghost" data-act="unbind">解绑设备</button>'+
     '<button class="btn sm ghost" data-act="revoke-tokens">强制下线</button>'+
     '<button class="btn sm '+(u.blocked?"primary":"danger")+'" data-act="block">'+(u.blocked?"解封账号":"封禁账号")+'</button>'+
-    '</div><div style="font-size:11.5px;color:var(--muted2);margin-top:9px;line-height:1.6">解绑设备与强制下线都会让该账号的登录失效，用户需重新登录。</div></div>';
+    '<button class="btn sm danger" data-act="delete-user">删除账号</button>'+
+    '</div><div style="font-size:11.5px;color:var(--muted2);margin-top:9px;line-height:1.6">解绑设备与强制下线都会让该账号的登录失效，用户需重新登录；删除账号会永久移除账号、登录令牌和机器码注册限额，无法恢复。</div></div>';
 
   h += '</div>';
   dr.innerHTML = h;
+  var newBody = dr.querySelector(".dr-body");
+  if(newBody && keepScroll) newBody.scrollTop = keepScroll;
   dr.classList.add("on");
   $("mask").classList.add("on");
 }
@@ -1225,6 +1231,20 @@ var ACTIONS = {
     request("revokeUserTokens",{userId:u.id}).then(function(d){ toast(d.msg||"已强制下线","ok"); return loadUsersOnly(); })
       .catch(function(e){ toast(e.message,"bad"); });
   },
+  "delete-user": function(){
+    var u = currentUser(); if(!u) return;
+    var label = u.username || u.id;
+    confirmBox("删除账号", "将永久删除「"+label+"」及其登录令牌、机器码注册限额，删除后无法恢复。", true).then(function(ok){
+      if(!ok) return;
+      request("deleteUser",{userId:u.id}).then(function(d){
+        delete S.sel[u.id];
+        S.users = S.users.filter(function(x){ return x.id!==u.id; });
+        closeDrawer();
+        toast(d.msg||"已删除账号","ok");
+        return loadAll();
+      }).catch(function(e){ toast(e.message,"bad"); });
+    });
+  },
   "batch-grant": function(el){
     var ids = Object.keys(S.sel).filter(function(k){ return S.sel[k]; });
     if(!ids.length) return;
@@ -1549,6 +1569,10 @@ if(S.secret){
 } else {
   showLogin("");
 }
+setInterval(function(){
+  if(!S.secret || document.hidden) return;
+  loadUsersOnly().catch(function(){});
+}, 30000);
 
 })();
 </script>
