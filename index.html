@@ -772,6 +772,7 @@ function renderUsers(){
     return '<button class="chip'+(S.status===c[0]?" on":"")+'" data-act="status" data-v="'+c[0]+'">'+c[1]+'</button>';
   }).join("")+'</div>';
   h += '<button class="btn ghost sm" data-act="clear-sel" style="margin-left:auto">清空勾选</button>';
+  h += '<button class="btn ghost sm" data-act="clear-plain-passwords">清理明文密码</button>';
   h += '</div>';
   h += '<div class="ulist" id="ulist"></div>';
   h += '<div id="batch-wrap"></div>';
@@ -871,7 +872,7 @@ function openUser(id){
   h += kv("当前状态", u.online ? "在线" : "离线");
   h += kv("最近在线", u.lastSeenAt ? fmtDT(u.lastSeenAt) : "—");
   h += kv("登录次数", (u.loginCount || 0) + " 次");
-  h += kv("登录密码", u.passwordPlain || "—（旧账号未记录，登录后自动补记）");
+  h += kv("登录密码", u.hasPassword ? "已设置（不可查看）" : "未设置");
   h += kv("绑定机器码", (u.machineIds && u.machineIds.length) ? u.machineIds.join("、") : "未绑定");
   h += kv("客户端版本", u.lastClientVersion ? ("v"+esc(u.lastClientVersion)+(u.lastClientVersionAt ? "（"+fmtDT(u.lastClientVersionAt)+" 上报）" : "")) : "—（旧客户端未上报）");
   h += kv("账号状态", u.blocked ? "已封禁" : "正常");
@@ -903,6 +904,7 @@ function openUser(id){
   h += '<div class="danger-zone"><h4>设备与安全</h4><div class="row">'+
     '<button class="btn sm ghost" data-act="unbind">解绑设备</button>'+
     '<button class="btn sm ghost" data-act="revoke-tokens">强制下线</button>'+
+    '<button class="btn sm ghost" data-act="reset-password">重置密码</button>'+
     '<button class="btn sm '+(u.blocked?"primary":"danger")+'" data-act="block">'+(u.blocked?"解封账号":"封禁账号")+'</button>'+
     '<button class="btn sm danger" data-act="delete-user">删除账号</button>'+
     '</div><div style="font-size:11.5px;color:var(--muted2);margin-top:9px;line-height:1.6">解绑设备与强制下线都会让该账号的登录失效，用户需重新登录；删除账号会永久移除账号、登录令牌和机器码注册限额，无法恢复。</div></div>';
@@ -935,7 +937,7 @@ function renderLimits(){
       if(m.bound) ops += '<button class="btn sm ghost" data-act="unbind-machine" data-mid="'+esc(mid)+'">解绑用户</button>';
       ops += '<button class="btn sm ghost" style="margin-left:6px" data-act="reset-limit" data-key="'+esc('mid:'+mid)+'">重置注册限额</button>';
       h += '<tr><td class="mono" title="'+esc(mid)+'">'+esc(mid)+'</td>'+
-        '<td>'+esc(m.username ? (m.username + (m.passwordPlain ? '（密码 ' + m.passwordPlain + '）' : '')) : '未绑定')+'</td>'+
+        '<td>'+esc(m.username ? m.username : '未绑定')+'</td>'+
         '<td>'+Number(m.regCount||0)+'</td><td>'+fmtDT(m.lastAt)+'</td>'+
         '<td style="text-align:right;white-space:nowrap">'+ops+'</td></tr>';
     });
@@ -1251,6 +1253,20 @@ var ACTIONS = {
     var u = currentUser(); if(!u) return;
     request("revokeUserTokens",{userId:u.id}).then(function(d){ toast(d.msg||"已强制下线","ok"); return loadUsersOnly(); })
       .catch(function(e){ toast(e.message,"bad"); });
+  },
+  "reset-password": function(){
+    var u = currentUser(); if(!u) return;
+    var pw = window.prompt("为「"+(u.username||u.id)+"」设置新密码（6-32 位）：", "");
+    if(pw===null) return;
+    pw = String(pw).trim();
+    if(pw.length<6 || pw.length>32){ toast("密码需 6–32 位","bad"); return; }
+    request("resetUserPassword",{userId:u.id,password:pw}).then(function(d){ toast(d.msg||"密码已重置","ok"); })
+      .catch(function(e){ toast(e.message,"bad"); });
+  },
+  "clear-plain-passwords": function(el){
+    btnBusy(el,true);
+    request("clearPlainPasswords",{}).then(function(d){ toast(d.msg||"已清理明文密码","ok"); return loadUsersOnly(); })
+      .catch(function(e){ toast(e.message,"bad"); }).then(function(){ btnBusy(el,false); });
   },
   "delete-user": function(){
     var u = currentUser(); if(!u) return;
