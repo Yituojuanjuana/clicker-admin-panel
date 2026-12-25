@@ -130,6 +130,23 @@ main{min-width:0;display:flex;flex-direction:column}
 .fb{height:22px;padding:0 7px;border-radius:6px;font-size:11px;display:inline-flex;align-items:center;gap:3px;background:#f4f6fb;color:#98a1b2;border:1px solid transparent}
 .fb.on{background:var(--ok-weak);color:#15803d;border-color:#cdeed9}
 .fb.exp{background:var(--warn-weak);color:#b45309;border-color:#f6e2bf}
+
+/* ---------- 运行日志 ---------- */
+.log-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+.log-filters .field{margin-bottom:0}
+.log-filters .field>span,.log-filters label{font-size:12px;color:var(--muted);display:block;margin-bottom:5px}
+.log-filter-actions{display:flex;gap:8px;align-items:end}
+.log-list{padding:0}
+.log-row{border-bottom:1px solid var(--line)}
+.log-row:last-child{border-bottom:none}
+.log-row>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;flex-wrap:wrap;list-style:none}
+.log-row>summary::-webkit-details-marker{display:none}
+.log-row>summary:hover{background:#f8fafc}
+.log-when{font-size:12px;color:var(--muted2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.log-user{font-size:13px;font-weight:500;white-space:nowrap}
+.log-title{font-size:12.5px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-body{margin:0;padding:12px 14px;background:#0f172a;color:#e2e8f0;font-size:12px;line-height:1.6;overflow:auto;max-height:420px;white-space:pre-wrap;word-break:break-all}
+.log-pager{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:12px;font-size:12.5px;color:var(--muted)}
 .urow .go{color:var(--muted2);font-size:16px}
 .batchbar{position:sticky;bottom:18px;margin:14px auto 0;display:flex;gap:10px;align-items:center;background:#0f172a;color:#e2e8f0;border-radius:13px;padding:10px 14px;box-shadow:0 14px 34px rgba(15,23,42,.28);width:fit-content;max-width:100%;flex-wrap:wrap}
 .batchbar select{height:34px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;padding:0 8px}
@@ -362,6 +379,7 @@ body.nav-collapsed .nav-item:hover::after{
     <button class="nav-item" data-act="nav" data-view="limits" data-label="机器码管理"><span class="ic">⚑</span><span class="lbl">机器码管理</span></button>
     <button class="nav-item" data-act="nav" data-view="policy" data-label="更新策略"><span class="ic">⟳</span><span class="lbl">更新策略</span></button>
     <button class="nav-item" data-act="nav" data-view="shared" data-label="共享账号池"><span class="ic">☁</span><span class="lbl">共享账号池</span><span class="cnt" id="nav-shared">0</span></button>
+    <button class="nav-item" data-act="nav" data-view="logs" data-label="运行日志"><span class="ic">☰</span><span class="lbl">运行日志</span><span class="cnt" id="nav-logs">0</span></button>
     <button class="nav-item" data-act="nav" data-view="improve" data-label="改进清单"><span class="ic">✎</span><span class="lbl">改进清单</span><span class="cnt" id="nav-improve">0</span></button>
     <div class="nav-foot">
       <div id="foot-ip">IP：—</div>
@@ -419,6 +437,8 @@ var S = {
   view: "overview",
   users: [], limits: [], machines: [], policy: null, shared: [],
   improve: null, improveGate: null, improveLog: [],
+  logs: [], logsTotal: 0, logsVersions: [], logsErr: "", logsRetention: 7, logsStats: { byCategory:{}, byVersion:{}, total:0 },
+  logsFilter: { userId:"", version:"", category:"", keyword:"", from:"", to:"", offset:0, limit:50 },
   diag: null, diagErr: "",
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
@@ -622,7 +642,7 @@ function swallow(e){
 
 /* ---------- 渲染 ---------- */
 function render(){
-  var titles = {overview:"概览", users:"用户", limits:"机器码管理", policy:"更新策略", shared:"共享账号池", improve:"改进清单"};
+  var titles = {overview:"概览", users:"用户", limits:"机器码管理", policy:"更新策略", shared:"共享账号池", logs:"运行日志", improve:"改进清单"};
   $("ttl").textContent = titles[S.view] || "";
   $("tsub").textContent = S.loadedAt ? ("更新于 "+fmtDT(S.loadedAt)) : "加载中…";
   document.querySelectorAll(".nav-item").forEach(function(b){
@@ -634,7 +654,83 @@ function render(){
   else if(S.view==="limits") renderLimits();
   else if(S.view==="policy") renderPolicy();
   else if(S.view==="shared") renderShared();
+  else if(S.view==="logs") renderLogs();
   else if(S.view==="improve") renderImprove();
+}
+
+/* --- 运行日志（用户端回传，按用户/版本/分类筛选，只保留最近一周） --- */
+function logTs(v){
+  var n = Number(v||0);
+  if(!n) return "";
+  var d = new Date(n);
+  if(isNaN(d.getTime())) return "";
+  var p=function(x){ return String(x).padStart(2,"0"); };
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+}
+function logDayStart(v){ var s=String(v||"").trim(); if(!s) return 0; var d=new Date(s+"T00:00:00"); return isNaN(d.getTime())?0:d.getTime(); }
+function logDayEnd(v){ var s=String(v||"").trim(); if(!s) return 0; var d=new Date(s+"T23:59:59"); return isNaN(d.getTime())?0:d.getTime(); }
+function loadLogs(){
+  var f = S.logsFilter;
+  return request("runLogStats").catch(function(){ return null; }).then(function(st){
+    S.logsStats = st || { byCategory:{}, byVersion:{}, total:0 };
+    return request("listRunLogs", {
+    userId: f.userId||"", version: f.version||"", category: f.category||"", keyword: f.keyword||"",
+    from: logDayStart(f.from), to: logDayEnd(f.to), limit: f.limit||50, offset: f.offset||0
+    });
+  }).then(function(d){
+    S.logs = d.logs || [];
+    S.logsTotal = Number(d.total||0);
+    S.logsVersions = d.versions || [];
+    S.logsRetention = Number(d.retentionDays||7);
+    S.logsErr = "";
+    if($("nav-logs")) $("nav-logs").textContent = S.logsTotal;
+  }).catch(function(e){
+    S.logs = []; S.logsTotal = 0;
+    S.logsErr = (e && e.message) || "加载失败";
+    swallow(e);
+  });
+}
+function renderLogs(){
+  if(S.logsErr){ $("view").innerHTML = '<div class="err">运行日志加载失败：'+esc(S.logsErr)+' <button class="btn sm ghost" data-act="reload-logs">重试</button></div>'; return; }
+  var f = S.logsFilter;
+  // 分类统计取全量（runLogStats），不用当前页推算，避免下拉里只剩本页出现的分类。
+  var cats = (S.logsStats && S.logsStats.byCategory) || {};
+  var catNames = Object.keys(cats).sort();
+  var h = '';
+  h += '<div class="sect"><div class="sect-head"><h3>筛选</h3><span class="hint">用户端每次任务结束自动回传；只保留最近 '+esc(S.logsRetention)+' 天，超期自动清理</span></div>';
+  h += '<div class="card"><div class="log-filters">';
+  h += '<label class="field">用户名<input class="inp" data-log-filter="userId" value="'+esc(f.userId)+'" placeholder="按用户名筛选"></label>';
+  h += '<label class="field">客户端版本<select class="inp" data-log-filter="version"><option value="">全部</option>'+ (S.logsVersions||[]).map(function(v){ return '<option value="'+esc(v)+'"'+(f.version===v?' selected':'')+'>'+esc(v)+'</option>'; }).join('') +'</select></label>';
+  h += '<label class="field">分类<select class="inp" data-log-filter="category"><option value="">全部</option>'+ catNames.map(function(c){ return '<option value="'+esc(c)+'"'+(f.category===c?' selected':'')+'>'+esc(c)+'（'+cats[c]+'）</option>'; }).join('') +'</select></label>';
+  h += '<label class="field">关键字<input class="inp" data-log-filter="keyword" value="'+esc(f.keyword)+'" placeholder="搜索日志正文"></label>';
+  h += '<label class="field">起始日期<input class="inp" type="date" data-log-filter="from" value="'+esc(f.from)+'"></label>';
+  h += '<label class="field">结束日期<input class="inp" type="date" data-log-filter="to" value="'+esc(f.to)+'"></label>';
+  h += '<div class="log-filter-actions"><button class="btn sm" data-act="logs-apply">筛选</button><button class="btn sm ghost" data-act="logs-reset">重置</button></div>';
+  h += '</div></div></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>日志（'+esc(S.logsTotal)+' 条）</h3><span class="hint">列表按时间倒序；点任意一条展开完整内容</span></div>';
+  if(!(S.logs||[]).length){ h += '<div class="empty">没有符合条件的运行日志</div>'; }
+  else {
+    h += '<div class="card log-list">';
+    S.logs.forEach(function(l){
+      var d = l.data || {};
+      var who = String(l.username||"") || String(l.userId||"") || "（未知用户）";
+      var title = String(d.reason||d.text||d.content||"").slice(0,120);
+      h += '<details class="log-row"><summary><span class="log-when">'+esc(logTs(l.ts))+'</span>'
+        + '<span class="log-user">'+esc(who)+'</span>'
+        + '<span class="tag off">'+esc(l.version||"未知版本")+'</span>'
+        + '<span class="tag '+(String(l.category)==="failed"?"bad":(String(l.category)==="ok"?"on":"warn"))+'">'+esc(l.category||"info")+'</span>'
+        + '<span class="log-title">'+esc(title)+'</span></summary>'
+        + '<pre class="log-body">'+esc(JSON.stringify(d,null,2))+'</pre></details>';
+    });
+    h += '</div>';
+    var pages = Math.max(1, Math.ceil(S.logsTotal / (f.limit||50)));
+    var cur = Math.floor((f.offset||0)/(f.limit||50))+1;
+    h += '<div class="log-pager"><button class="btn sm ghost" data-act="logs-prev"'+(cur<=1?' disabled':'')+'>上一页</button>'
+      + '<span>第 '+cur+' / '+pages+' 页</span>'
+      + '<button class="btn sm ghost" data-act="logs-next"'+(cur>=pages?' disabled':'')+'>下一页</button></div>';
+  }
+  h += '</div>';
+  $("view").innerHTML = h;
 }
 
 /* --- 改进清单 --- */
@@ -1204,6 +1300,7 @@ var ACTIONS = {
     closeDrawer();
     render();
     if(S.view!=="users") $("view").scrollTop = 0;
+    if(S.view==="logs") loadLogs().then(renderLogs);
   },
   "nav-toggle": function(){
     var on = document.body.classList.toggle("nav-collapsed");
@@ -1401,6 +1498,38 @@ var ACTIONS = {
     }).catch(function(e){ toast(e.message,"bad"); }).then(function(){ btnBusy(el,false); });
   },
   /* --- 改进清单 --- */
+  /* --- 运行日志 --- */
+  "reload-logs": function(el){
+    btnBusy(el, true);
+    loadLogs().then(function(){ renderLogs(); btnBusy(el,false); });
+  },
+  "logs-apply": function(el){
+    btnBusy(el, true);
+    var f = S.logsFilter;
+    document.querySelectorAll("[data-log-filter]").forEach(function(el2){
+      var k = el2.getAttribute("data-log-filter");
+      f[k] = String(el2.value||"");
+    });
+    f.offset = 0;
+    loadLogs().then(function(){ renderLogs(); btnBusy(el,false); });
+  },
+  "logs-reset": function(el){
+    btnBusy(el, true);
+    S.logsFilter = { userId:"", version:"", category:"", keyword:"", from:"", to:"", offset:0, limit:50 };
+    loadLogs().then(function(){ renderLogs(); btnBusy(el,false); });
+  },
+  "logs-prev": function(el){
+    btnBusy(el, true);
+    var f = S.logsFilter;
+    f.offset = Math.max(0, (f.offset||0) - (f.limit||50));
+    loadLogs().then(function(){ renderLogs(); btnBusy(el,false); });
+  },
+  "logs-next": function(el){
+    btnBusy(el, true);
+    var f = S.logsFilter;
+    f.offset = (f.offset||0) + (f.limit||50);
+    loadLogs().then(function(){ renderLogs(); btnBusy(el,false); });
+  },
   "reload-improve": function(el){
     btnBusy(el, true);
     request("listImprovements").then(function(d){ S.improve = d.list||null; S.improveGate = d.gate||null; }).catch(swallow).then(function(){
