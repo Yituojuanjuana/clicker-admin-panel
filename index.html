@@ -160,6 +160,8 @@ main{min-width:0;display:flex;flex-direction:column}
 .log-entry-table tr.bad td{background:#fff7f7}
 .log-entry-table tr.review td{background:#fffbeb}
 .log-entry-table td.mono{font-family:ui-monospace,Consolas,monospace;color:#475569;white-space:nowrap}
+.log-ref{min-width:180px;max-width:300px;line-height:1.5}
+.log-ref .mono{white-space:normal!important;word-break:break-all}
 .log-sub{margin:12px 0 6px;font-size:12.5px;font-weight:600;color:#334155}
 .log-lines{margin:0;padding:10px 12px;background:#0f172a;color:#e2e8f0;font-size:11.5px;line-height:1.55;border-radius:9px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .log-pager{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:12px;font-size:12.5px;color:var(--muted)}
@@ -789,7 +791,7 @@ function renderRunLogBody(d){
   }
   if(entries.length){
     h += '<div class="log-entry-wrap"><table class="log-entry-table"><thead><tr>'
-      + '<th>时间</th><th>动作</th><th>结果</th><th>原因码</th><th>说明</th></tr></thead><tbody>';
+      + '<th>时间</th><th>动作</th><th>结果</th><th>原因码</th><th>账号 / 链接 / 内容</th><th>说明</th></tr></thead><tbody>';
     entries.forEach(function(e){
       e = e || {};
       var pending = !!e.pending || String(e.reasonCode||"")==="submitted_reviewing";
@@ -800,8 +802,9 @@ function renderRunLogBody(d){
       var result = ok ? "成功" : (pending ? "待审核" : "失败");
       var reason = String(e.reason || e.text || e.content || "");
       if(reason.length > 240) reason = reason.slice(0,240)+"…";
+      var ref = logRefCell(e.account || "", e.url || e.apiUrl || "", e.content || (String(e.action||"")==="like" ? "点赞" : ""));
       h += '<tr class="'+cls+'"><td class="mono">'+esc(at)+'</td><td>'+esc(String(e.action||"-"))+'</td><td>'+esc(result)+'</td>'
-        + '<td class="mono">'+esc(String(e.reasonCode||"-"))+'</td><td>'+esc(reason)+'</td></tr>';
+        + '<td class="mono">'+esc(String(e.reasonCode||"-"))+'</td><td>'+ref+'</td><td>'+esc(reason)+'</td></tr>';
     });
     h += '</tbody></table></div>';
   } else {
@@ -849,20 +852,47 @@ function parseUserLogLine(raw){
   else if(/按平台过滤|未公开展示/.test(s)) rc = 'not_visible_confirmed';
   else if(/接口返回异常|请求参数错误|shark block|接口错误/.test(s)) rc = 'api_error';
   else if(ok) rc = 'ok';
-  return { at: at, action: action, result: result, rc: rc, text: s };
+  var account = '';
+  var am = s.match(/账号\s*\[([^\]]+)\]/) || s.match(/账号\s*([^\s，。：]+)/);
+  if(am) account = am[1];
+  var lm = s.match(/(https?:\/\/[^\s，。；|]+)/);
+  var link = lm ? lm[1] : '';
+  var content = '';
+  var cm = s.match(/回帖「([^」]*)」/);
+  if(cm) content = cm[1];
+  else if(/点赞/.test(s)) content = '点赞';
+  return { at: at, action: action, result: result, rc: rc, text: s, account: account, link: link, content: content };
 }
 
 function renderUserLogTable(lines){
   var h = '<div class="log-entry-wrap"><table class="log-entry-table"><thead><tr>'
-    + '<th>时间</th><th>动作</th><th>结果</th><th>原因码</th><th>说明</th></tr></thead><tbody>';
+    + '<th>时间</th><th>动作</th><th>结果</th><th>原因码</th><th>账号 / 链接 / 内容</th><th>说明</th></tr></thead><tbody>';
   (lines || []).forEach(function(line){
     var e = parseUserLogLine(line);
     var cls = e.result === '失败' ? 'bad' : (e.result === '待审核' ? 'review' : '');
     var text = e.text.length > 240 ? e.text.slice(0,240) + '…' : e.text;
+    var ref = logRefCell(e.account, e.link, e.content);
     h += '<tr class="'+cls+'"><td class="mono">'+esc(e.at||'-')+'</td><td>'+esc(e.action)+'</td>'
-      + '<td>'+esc(e.result)+'</td><td class="mono">'+esc(e.rc)+'</td><td>'+esc(text)+'</td></tr>';
+      + '<td>'+esc(e.result)+'</td><td class="mono">'+esc(e.rc)+'</td><td>'+ref+'</td><td>'+esc(text)+'</td></tr>';
   });
   return h + '</tbody></table></div>';
+}
+
+// 账号 / 链接 / 内容三合一单元格：账号加粗，链接截断显示完整 title，内容最多两行。
+function logRefCell(account, link, content){
+  var h = '<div class="log-ref">';
+  h += '<div><b>'+esc(String(account||'-'))+'</b></div>';
+  var l = String(link||'');
+  if(l){
+    var shown = l.length > 80 ? l.slice(0,80)+'…' : l;
+    h += '<div class="mono" title="'+esc(l)+'">'+esc(shown)+'</div>';
+  } else {
+    h += '<div class="mono">-</div>';
+  }
+  var c = String(content||'');
+  if(c.length > 80) c = c.slice(0,80)+'…';
+  h += '<div>'+esc(c||'-')+'</div></div>';
+  return h;
 }
 
 /* --- 改进清单 --- */
