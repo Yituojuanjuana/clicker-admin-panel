@@ -146,6 +146,22 @@ main{min-width:0;display:flex;flex-direction:column}
 .log-user{font-size:13px;font-weight:500;white-space:nowrap}
 .log-title{font-size:12.5px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .log-body{margin:0;padding:12px 14px;background:#0f172a;color:#e2e8f0;font-size:12px;line-height:1.6;overflow:auto;max-height:420px;white-space:pre-wrap;word-break:break-all}
+.log-run{padding:12px 14px;background:#f8fafc;border-top:1px solid var(--line2)}
+.log-run-meta{font-size:12.5px;color:var(--muted);margin-bottom:8px}
+.log-run-sum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.log-run-sum .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:#e2e8f0;color:#334155;font-size:12px}
+.log-run-sum .chip.bad{background:#fee2e2;color:#b91c1c}
+.log-run-sum .chip.ok{background:#dcfce7;color:#15803d}
+.log-run-sum .chip.warn{background:#fef3c7;color:#92400e}
+.log-entry-wrap{max-height:460px;overflow:auto;border:1px solid var(--line2);border-radius:10px;background:#fff}
+.log-entry-table{width:100%;border-collapse:collapse;font-size:12px}
+.log-entry-table th{position:sticky;top:0;background:#f1f5f9;color:#475569;text-align:left;padding:6px 8px;font-weight:600;white-space:nowrap;z-index:1}
+.log-entry-table td{padding:6px 8px;border-top:1px solid #eef2f7;vertical-align:top;word-break:break-all}
+.log-entry-table tr.bad td{background:#fff7f7}
+.log-entry-table tr.review td{background:#fffbeb}
+.log-entry-table td.mono{font-family:ui-monospace,Consolas,monospace;color:#475569;white-space:nowrap}
+.log-sub{margin:12px 0 6px;font-size:12.5px;font-weight:600;color:#334155}
+.log-lines{margin:0;padding:10px 12px;background:#0f172a;color:#e2e8f0;font-size:11.5px;line-height:1.55;border-radius:9px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .log-pager{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:12px;font-size:12.5px;color:var(--muted)}
 .urow .go{color:var(--muted2);font-size:16px}
 .batchbar{position:sticky;bottom:18px;margin:14px auto 0;display:flex;gap:10px;align-items:center;background:#0f172a;color:#e2e8f0;border-radius:13px;padding:10px 14px;box-shadow:0 14px 34px rgba(15,23,42,.28);width:fit-content;max-width:100%;flex-wrap:wrap}
@@ -707,20 +723,32 @@ function renderLogs(){
   h += '<label class="field">结束日期<input class="inp" type="date" data-log-filter="to" value="'+esc(f.to)+'"></label>';
   h += '<div class="log-filter-actions"><button class="btn sm" data-act="logs-apply">筛选</button><button class="btn sm ghost" data-act="logs-reset">重置</button></div>';
   h += '</div></div></div>';
-  h += '<div class="sect"><div class="sect-head"><h3>日志（'+esc(S.logsTotal)+' 条）</h3><span class="hint">列表按时间倒序；点任意一条展开完整内容</span></div>';
+  h += '<div class="sect"><div class="sect-head"><h3>运行记录（'+esc(S.logsTotal)+' 条）</h3><span class="hint">一次任务 = 一条记录；点开可看整轮明细、失败原因和双层日志</span></div>';
   if(!(S.logs||[]).length){ h += '<div class="empty">没有符合条件的运行日志</div>'; }
   else {
     h += '<div class="card log-list">';
     S.logs.forEach(function(l){
       var d = l.data || {};
       var who = String(l.username||"") || String(l.userId||"") || "（未知用户）";
-      var title = String(d.reason||d.text||d.content||"").slice(0,120);
+      var isRun = String(d.kind||"")==="run" || Array.isArray(d.entries);
+      var title, body;
+      if(isRun){
+        var s = d.summary || {};
+        var entries = Array.isArray(d.entries) ? d.entries : [];
+        var fail = Number(s.fail || 0);
+        var okN = Number(s.ok || 0);
+        title = '链接 '+Number(s.links||0)+' / 账号 '+Number(s.accounts||0)+' / 成功 '+okN+' / 失败 '+fail+' / 明细 '+entries.length+' 条';
+        body = renderRunLogBody(d);
+      } else {
+        title = String(d.reason||d.text||d.content||"").slice(0,120);
+        body = '<pre class="log-body">'+esc(JSON.stringify(d,null,2))+'</pre>';
+      }
       h += '<details class="log-row"><summary><span class="log-when">'+esc(logTs(l.ts))+'</span>'
         + '<span class="log-user">'+esc(who)+'</span>'
         + '<span class="tag off">'+esc(l.version||"未知版本")+'</span>'
         + '<span class="tag '+(String(l.category)==="failed"?"bad":(String(l.category)==="ok"?"on":"warn"))+'">'+esc(l.category||"info")+'</span>'
         + '<span class="log-title">'+esc(title)+'</span></summary>'
-        + '<pre class="log-body">'+esc(JSON.stringify(d,null,2))+'</pre></details>';
+        + body + '</details>';
     });
     h += '</div>';
     var pages = Math.max(1, Math.ceil(S.logsTotal / (f.limit||50)));
@@ -731,6 +759,63 @@ function renderLogs(){
   }
   h += '</div>';
   $("view").innerHTML = h;
+}
+
+// 一轮运行记录展开后的可读正文。
+function renderRunLogBody(d){
+  var s = d.summary || {};
+  var counts = d.counts || {};
+  var entries = Array.isArray(d.entries) ? d.entries : [];
+  var h = '<div class="log-run">';
+  h += '<div class="log-run-meta">任务 '+esc(String(d.task||"-"))+' · 开始 '+esc(logTs(d.startedAt))+' · 结束 '+esc(logTs(d.endedAt))+' · 明细 '+entries.length+' 条'
+    + (d.__truncated ? ' · <b>日志过大，已截断较早内容</b>' : '') + '</div>';
+  h += '<div class="log-run-sum">'
+    + '<span class="chip ok">成功 '+esc(String(s.ok||0))+'</span>'
+    + '<span class="chip '+(Number(s.fail||0)>0?'bad':'')+'">失败 '+esc(String(s.fail||0))+'</span>'
+    + '<span class="chip">点赞 '+esc(String(s.likes||0))+'</span>'
+    + '<span class="chip">回帖 '+esc(String(s.comments||0))+'</span>'
+    + '<span class="chip">链接 '+esc(String(s.links||0))+'</span>'
+    + '<span class="chip">账号 '+esc(String(s.accounts||0))+'</span>'
+    + '</div>';
+  var br = s.byReason || {};
+  var brKeys = Object.keys(br);
+  if(brKeys.length){
+    h += '<div class="log-run-sum">';
+    brKeys.sort(function(a,b){ return Number(br[b]||0)-Number(br[a]||0); }).forEach(function(k){
+      var cls = (k==="ok") ? "ok" : (k==="submitted_reviewing" ? "warn" : "bad");
+      h += '<span class="chip '+cls+'">'+esc(k||"unknown")+' '+esc(String(br[k]||0))+'</span>';
+    });
+    h += '</div>';
+  }
+  if(entries.length){
+    h += '<div class="log-entry-wrap"><table class="log-entry-table"><thead><tr>'
+      + '<th>时间</th><th>动作</th><th>结果</th><th>原因码</th><th>说明</th></tr></thead><tbody>';
+    entries.forEach(function(e){
+      e = e || {};
+      var pending = !!e.pending || String(e.reasonCode||"")==="submitted_reviewing";
+      var ok = e.ok === true;
+      var cls = ok ? "" : (pending ? "review" : "bad");
+      var at = "";
+      if(e.at){ var t = new Date(e.at); if(!isNaN(t.getTime())) at = logTs(t.getTime()); }
+      var result = ok ? "成功" : (pending ? "待审核" : "失败");
+      var reason = String(e.reason || e.text || e.content || "");
+      if(reason.length > 240) reason = reason.slice(0,240)+"…";
+      h += '<tr class="'+cls+'"><td class="mono">'+esc(at)+'</td><td>'+esc(String(e.action||"-"))+'</td><td>'+esc(result)+'</td>'
+        + '<td class="mono">'+esc(String(e.reasonCode||"-"))+'</td><td>'+esc(reason)+'</td></tr>';
+    });
+    h += '</tbody></table></div>';
+  } else {
+    h += '<div class="empty">本轮没有结构化明细（可能是旧版客户端或日志已截断）</div>';
+  }
+  var userLogs = Array.isArray(d.userLogs) ? d.userLogs : [];
+  var devLogs = Array.isArray(d.devLogs) ? d.devLogs : [];
+  if(userLogs.length){
+    h += '<div class="log-sub">用户日志（'+userLogs.length+' 行）</div><pre class="log-lines">'+esc(userLogs.join("\n"))+'</pre>';
+  }
+  if(devLogs.length){
+    h += '<div class="log-sub">调试日志（'+devLogs.length+' 行）</div><pre class="log-lines">'+esc(devLogs.join("\n"))+'</pre>';
+  }
+  return h + '</div>';
 }
 
 /* --- 改进清单 --- */
