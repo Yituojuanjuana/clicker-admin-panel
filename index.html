@@ -1151,14 +1151,6 @@ function maskCookie(ck){
   return ck.slice(0,4)+"…"+ck.slice(-4);
 }
 
-function sharedCommentLabel(a){
-  if(String(a.platform||"")!=="dcd") return {text:"—", color:""};
-  var s = String(a.commentOK||"");
-  if(s==="评论可展示" || s==="可评论") return {text:"可展示", color:"color:#16a34a"};
-  if(s==="评论被隐藏" || s==="不可评论") return {text:"不可展示", color:"color:#dc2626"};
-  if(s==="待验证" || !s) return {text:"待验证", color:"color:#d97706"};
-  return {text:s, color:""};
-}
 function sharedCookieKey(a){
   var ck = String(a.cookie||"");
   if(ck) return "ck:"+ck;
@@ -1253,7 +1245,7 @@ function renderShared(){
     $("view").innerHTML = h; bindSharedSearch(); return;
   }
 
-  h += '<div class="card shared-tbl" style="overflow:auto"><table class="tbl"><thead><tr><th>平台</th><th>UID</th><th>昵称</th><th>上传者</th><th>状态</th><th>是否可展示评论</th><th>来源</th><th>更新时间</th><th>Cookie</th><th></th></tr></thead><tbody>';
+  h += '<div class="card shared-tbl" style="overflow:auto"><table class="tbl"><thead><tr><th>平台</th><th>UID</th><th>昵称</th><th>上传者</th><th>状态</th><th>来源</th><th>更新时间</th><th>Cookie</th><th></th></tr></thead><tbody>';
   rows.forEach(function(a){
     var banned = String(a.ban||"")==="已禁言";
     var ck = String(a.cookie||"");
@@ -1262,11 +1254,10 @@ function renderShared(){
       + '<td>'+esc(sharedNick(a))+'</td>'
       + '<td>'+esc(sharedUploader(a))+'</td>'
       + '<td>'+(banned?'<span style="color:#dc2626">已禁言</span>':'正常')+'</td>'
-      + (function(){ var cl=sharedCommentLabel(a); return '<td style="'+(cl.color||"")+'" title="'+esc(a.commentWhy||"")+'">'+esc(cl.text)+'</td>'; })()
       + '<td>'+esc(a.source||"client")+'</td>'
       + '<td>'+fmtDT(a.updatedAt)+'</td>'
       + '<td class="mono">'+esc(maskCookie(ck))+'</td>'
-      + '<td style="text-align:right;white-space:nowrap"><button class="btn sm ghost" data-act="open-shared" data-id="'+esc(a.id||"")+'">详情</button> '
+      + '<td style="text-align:right;white-space:nowrap"><button class="btn sm ghost" data-act="copy-shared" data-id="'+esc(a.id||"")+'">复制Cookie</button> '
       + '<button class="btn sm ghost" data-act="delete-shared" data-id="'+esc(a.id||"")+'">删除</button></td></tr>';
   });
   h += '</tbody></table></div>';
@@ -1277,8 +1268,8 @@ function renderShared(){
     h += '<div class="scard"><div class="top"><span class="tag '+(a.platform==="autohome"?"on":"")+'">'+esc(sharedPlatName(a.platform))+'</span>'
       + '<span class="nm">'+esc(sharedNick(a))+'</span>'
       + (banned?'<span class="tag bad">已禁言</span>':'')+'</div>'
-      + '<div class="meta">UID：'+esc(a.uid||"—")+' · 上传者：'+esc(sharedUploader(a))+' · 评论：'+esc(sharedCommentLabel(a).text)+' · 更新：'+fmtDT(a.updatedAt)+' · Cookie：'+esc(maskCookie(a.cookie))+'</div>'
-      + '<div class="ops"><button class="btn sm ghost" data-act="open-shared" data-id="'+esc(a.id||"")+'">详情</button>'
+      + '<div class="meta">UID：'+esc(a.uid||"—")+' · 上传者：'+esc(sharedUploader(a))+' · 更新：'+fmtDT(a.updatedAt)+' · Cookie：'+esc(maskCookie(a.cookie))+'</div>'
+      + '<div class="ops"><button class="btn sm ghost" data-act="copy-shared" data-id="'+esc(a.id||"")+'">复制Cookie</button>'
       + '<button class="btn sm ghost" data-act="delete-shared" data-id="'+esc(a.id||"")+'">删除</button></div></div>';
   });
   h += '</div>';
@@ -1300,35 +1291,6 @@ function bindSharedSearch(){
     var n = $("shared-q"); if(n){ try{ n.focus(); n.setSelectionRange(n.value.length, n.value.length); }catch(_){} }
   });
 }
-function openShared(id){
-  var a = null;
-  (S.shared||[]).forEach(function(x){ if(x.id===id) a = x; });
-  if(!a) return;
-  var d = $("drawer");
-  var banned = String(a.ban||"")==="已禁言";
-  var h = '<div class="dr-head"><div style="min-width:0"><h3>'+esc(sharedNick(a))+'</h3><div class="id">'+esc(a.id||"")+'</div></div>'+
-    '<button class="dr-close" data-act="close-drawer">×</button></div>';
-  h += '<div class="dr-body">';
-  h += '<div class="card kv" style="border:1px solid var(--line2);box-shadow:none;margin-bottom:14px">';
-  h += kv("平台", sharedPlatName(a.platform));
-  h += kv("UID", a.uid||"—");
-  h += kv("昵称", sharedNick(a));
-  h += kv("上传者", sharedUploader(a));
-  h += kv("状态", banned?"已禁言":"正常");
-  h += kv("是否可展示评论", sharedCommentLabel(a).text + (String(a.commentWhy||"") ? "（"+String(a.commentWhy||"")+"）" : ""));
-  h += kv("来源", a.source||"client");
-  h += kv("首次发现", fmtDT(a.firstSeenAt));
-  h += kv("最近更新", fmtDT(a.updatedAt));
-  h += '</div>';
-  h += '<div class="sect-head" style="margin-bottom:6px"><h3 style="font-size:13px">Cookie</h3><span class="hint">敏感信息，请勿外传</span></div>';
-  h += '<textarea class="inp" readonly style="width:100%;min-height:110px;word-break:break-all">'+esc(String(a.cookie||""))+'</textarea>';
-  h += '<div style="margin-top:10px"><button class="btn sm ghost" data-act="copy-shared" data-id="'+esc(a.id||"")+'">复制 Cookie</button></div>';
-  h += '</div>';
-  d.innerHTML = h;
-  d.classList.add("on");
-  $("mask").classList.add("on");
-}
-
 /* ---------- 动作 ---------- */
 function currentUser(){ return S.users.filter(function(x){ return x.id===S.openUser; })[0]; }
 
@@ -1513,23 +1475,21 @@ var ACTIONS = {
     var ded = dedupeShared(S.shared || []);
     var list = sharedFilteredList(ded.list);
     if(!list.length){ toast("没有可下载的账号","warn"); return; }
-    var payload = list.map(function(a){
-      return {
-        platform: String(a.platform||""), uid: String(a.uid||""), nick: sharedNick(a),
-        uploader: sharedUploader(a), cookie: String(a.cookie||""), ban: String(a.ban||""),
-        commentOK: String(a.commentOK||""), commentWhy: String(a.commentWhy||""),
-        updatedAt: Number(a.updatedAt||0)
-      };
-    });
-    var blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json;charset=utf-8"});
+    // TXT 每行「昵称<TAB><TAB>Cookie」，可直接粘回客户端账号池导入（中间为空密码列）。
+    var text = list.map(function(a){
+      var name = sharedNick(a);
+      if(name==="—") name = String(a.uid||a.id||"账号");
+      return name + "\t\t" + String(a.cookie||"");
+    }).join("\r\n") + "\r\n";
+    var blob = new Blob([text], {type:"text/plain;charset=utf-8"});
     var url = URL.createObjectURL(blob);
     var now = new Date();
-    var name = "shared-accounts-" + now.getFullYear() + pad(now.getMonth()+1) + pad(now.getDate()) + "-" + pad(now.getHours()) + pad(now.getMinutes()) + ".json";
+    var name = "shared-accounts-" + now.getFullYear() + pad(now.getMonth()+1) + pad(now.getDate()) + "-" + pad(now.getHours()) + pad(now.getMinutes()) + ".txt";
     var a = document.createElement("a");
     a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(_e){} }, 1000);
-    toast("已下载 "+list.length+" 个账号到本地","ok");
+    toast("已下载 "+list.length+" 个账号到 TXT","ok");
   },
   "reload-shared": function(el){
     btnBusy(el, true);
@@ -1537,14 +1497,11 @@ var ACTIONS = {
   },
   "shared-plat": function(el){ S.sharedPlat = el.getAttribute("data-v")||"all"; S.sharedPage = 1; renderShared(); },
   "shared-page": function(el){ var p = Number(el.getAttribute("data-p")); if(!isNaN(p) && p>=1){ S.sharedPage = p; renderShared(); } },
-  "open-shared": function(el){ openShared(el.getAttribute("data-id")); },
   "copy-shared": function(el){
     var id = el.getAttribute("data-id");
     var a = null; (S.shared||[]).forEach(function(x){ if(x.id===id) a = x; });
     if(!a) return;
-    confirmBox("复制 Cookie","确定复制该共享账号的 Cookie 到剪贴板吗？",false).then(function(ok){
-      if(ok) copyText(String(a.cookie||""));
-    });
+    copyText(String(a.cookie||""));
   },
   "copy": function(el){ copyText(el.getAttribute("data-t")); },
   "unbind-machine": function(el){
