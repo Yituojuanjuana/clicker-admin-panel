@@ -166,6 +166,8 @@ main{min-width:0;display:flex;flex-direction:column}
 .log-sub{margin:12px 0 6px;font-size:12.5px;font-weight:600;color:#334155}
 .log-lines{margin:0;padding:10px 12px;background:#0f172a;color:#e2e8f0;font-size:11.5px;line-height:1.55;border-radius:9px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 .log-pager{display:flex;align-items:center;gap:12px;justify-content:center;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.log-bulk{display:flex;gap:8px;flex-wrap:wrap;margin:0 4px 10px}
+.log-ops{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line2);background:#f8fafc}
 .urow .go{color:var(--muted2);font-size:16px}
 .batchbar{position:sticky;bottom:18px;margin:14px auto 0;display:flex;gap:10px;align-items:center;background:#0f172a;color:#e2e8f0;border-radius:13px;padding:10px 14px;box-shadow:0 14px 34px rgba(15,23,42,.28);width:fit-content;max-width:100%;flex-wrap:wrap}
 .batchbar select{height:34px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;padding:0 8px}
@@ -743,6 +745,7 @@ function renderLogs(){
   h += '<div class="log-filter-actions"><button class="btn sm" data-act="logs-apply">筛选</button><button class="btn sm ghost" data-act="logs-reset">重置</button></div>';
   h += '</div></div></div>';
   h += '<div class="sect"><div class="sect-head"><h3>运行记录（'+esc(S.logsTotal)+' 条）</h3><span class="hint">一次任务 = 一条记录；点开可看整轮明细、失败原因和双层日志</span></div>';
+  h += '<div class="log-bulk"><button class="btn sm ghost" data-act="logs-delete-filter">删除筛选结果</button><button class="btn sm ghost danger" data-act="logs-delete-all">清空全部日志</button></div>';
   if(!(S.logs||[]).length){ h += '<div class="empty">没有符合条件的运行日志</div>'; }
   else {
     h += '<div class="card log-list">';
@@ -767,7 +770,9 @@ function renderLogs(){
         + '<span class="tag off">'+esc(l.version||"未知版本")+'</span>'
         + '<span class="tag '+(String(l.category)==="failed"?"bad":(String(l.category)==="ok"?"on":"warn"))+'">'+esc(l.category||"info")+'</span>'
         + '<span class="log-title">'+esc(title)+'</span></summary>'
-        + body + '</details>';
+        + body
+        + '<div class="log-ops"><button class="btn sm ghost danger" data-act="log-delete" data-id="'+esc(String(l.id||""))+'">删除这条</button></div>'
+        + '</details>';
     });
     h += '</div>';
     var pages = Math.max(1, Math.ceil(S.logsTotal / (f.limit||50)));
@@ -1626,6 +1631,44 @@ var ACTIONS = {
     var f = S.logsFilter;
     f.offset = (f.offset||0) + (f.limit||50);
     loadLogs().then(function(){ renderLogs(); btnBusy(el,false); });
+  },
+  "log-delete": function(el){
+    var id = String(el.getAttribute("data-id")||"");
+    if(!id) return;
+    confirmBox("删除运行日志", "确定删除这条运行日志吗？删除后不可恢复。", true).then(function(ok){
+      if(!ok) return;
+      request("deleteRunLogs", { ids: [id] }).then(function(d){
+        toast(d && d.msg ? d.msg : "已删除", "ok");
+        return loadLogs();
+      }).then(function(){ renderLogs(); }).catch(swallow);
+    });
+  },
+  "logs-delete-filter": function(el){
+    var f = S.logsFilter;
+    var desc = "确定删除当前筛选条件命中的运行日志吗？删除后不可恢复。";
+    confirmBox("删除筛选结果", desc, true).then(function(ok){
+      if(!ok) return;
+      btnBusy(el, true);
+      request("deleteRunLogs", { filter: {
+        userId: f.userId||"", version: f.version||"", category: f.category||"", keyword: f.keyword||"",
+        from: logDayStart(f.from), to: logDayEnd(f.to)
+      }}).then(function(d){
+        toast(d && d.msg ? d.msg : "已删除", "ok");
+        f.offset = 0;
+        return loadLogs();
+      }).then(function(){ renderLogs(); btnBusy(el,false); }).catch(function(e){ btnBusy(el,false); swallow(e); });
+    });
+  },
+  "logs-delete-all": function(el){
+    confirmBox("清空全部日志", "确定清空全部运行日志吗？删除后不可恢复。", true).then(function(ok){
+      if(!ok) return;
+      btnBusy(el, true);
+      request("deleteRunLogs", { all: true }).then(function(d){
+        toast(d && d.msg ? d.msg : "已清空", "ok");
+        S.logsFilter.offset = 0;
+        return loadLogs();
+      }).then(function(){ renderLogs(); btnBusy(el,false); }).catch(function(e){ btnBusy(el,false); swallow(e); });
+    });
   },
   "reload-improve": function(el){
     btnBusy(el, true);
