@@ -86,6 +86,9 @@ main{min-width:0;display:flex;flex-direction:column}
 /* ---------- 概览 ---------- */
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
 .stat{padding:16px 16px 14px;border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow)}
+.stat.link{cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+.stat.link:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.10)}
+.stat.link .go{float:right;color:var(--brand);font-weight:600}
 .stat .k{font-size:12.5px;color:var(--muted)}
 .stat .v{font-size:26px;font-weight:650;letter-spacing:-.5px;margin-top:6px;font-variant-numeric:tabular-nums}
 .stat .d{font-size:11.5px;color:var(--muted2);margin-top:4px}
@@ -270,6 +273,12 @@ main{min-width:0;display:flex;flex-direction:column}
   #nav-open:active{background:#eef3fb}
   #nav-open .bars{display:flex;flex-direction:column;gap:4px}
   #nav-open .bars i{display:block;width:16px;height:2px;border-radius:2px;background:currentColor}
+  #nav-back{
+    display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:0 0 auto;
+    border-radius:11px;border:1px solid var(--line);background:var(--panel);color:#334155;font-size:18px;line-height:1
+  }
+  #nav-back:active{background:#eef3fb}
+  #nav-back[hidden]{display:none}
   #topbar{padding:12px 14px 10px;gap:10px}
   #topbar h2{font-size:17px}
   #mask{background:rgba(15,23,42,.42)}
@@ -306,6 +315,7 @@ body.nav-collapsed .nav-item:hover::after{
 /* 汉堡按钮仅手机端出现：隐藏规则必须限定桌面，否则会覆盖上面的手机样式 */
 @media (min-width:861px){
   #nav-open{display:none}
+  #nav-back{display:none}
   body.nav-collapsed #side{padding:20px 10px}
 }
 
@@ -320,6 +330,9 @@ body.nav-collapsed .nav-item:hover::after{
 .urow.il .lbl{font-weight:600;color:#475569}
 .urow.il .il-imp-tag{font-weight:600}
 .urow.il .il-check{width:17px;height:17px;margin:0;accent-color:var(--brand);cursor:pointer;flex:0 0 auto}
+.urow.il .il-check-hit{display:inline-flex;align-items:center;padding:8px;margin:-8px -6px -8px -10px;cursor:pointer}
+.urow.il .il-check-hit input{width:20px;height:20px}
+.urow.il .txt.il-tap-toggle{cursor:pointer;text-decoration:underline dotted rgba(100,116,139,.5);text-underline-offset:3px}
 .urow.il .il-path,.urow.il .il-sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
 .il-gate{margin:0 16px 8px;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.5}
 .il-gate.ok{background:var(--ok-weak);color:#15803d}
@@ -349,6 +362,8 @@ body.nav-collapsed .nav-item:hover::after{
   .urow.il .ops .btn{flex:1;height:36px;font-size:13px}
   .urow.il .il-ver{margin-top:8px;font-size:12px;color:#94a3b8}
   .urow.il .lbl{font-weight:600;color:#475569}
+  .urow.il .il-check-hit{padding:12px 14px;margin:-12px -10px -12px -12px}
+  .urow.il .il-check-hit input{width:26px;height:26px}
 }
 @media (max-width:420px){
   .urow.il .ops .btn{font-size:12.5px}
@@ -405,6 +420,7 @@ body.nav-collapsed .nav-item:hover::after{
   <main>
     <header id="topbar">
       <button id="nav-open" data-act="nav-open" title="打开导航菜单" aria-label="打开导航菜单"><span class="bars"><i></i><i></i><i></i></span></button>
+      <button id="nav-back" data-act="nav-back" title="返回上一步" aria-label="返回上一步" hidden>‹</button>
       <div class="nav-title">
         <h2 id="ttl">概览</h2>
         <div class="sub" id="tsub">—</div>
@@ -458,6 +474,7 @@ var S = {
   diag: null, diagErr: "",
   sharedErr: "", sharedQ: "", sharedPlat: "all", sharedPage: 1,
   q: "", status: "all", sel: {}, openUser: null,
+  viewHistory: [],
   loadedAt: 0, busy: false, ip: ""
 };
 
@@ -660,6 +677,8 @@ function swallow(e){
 function render(){
   var titles = {overview:"概览", users:"用户", limits:"机器码管理", policy:"更新策略", shared:"共享账号池", logs:"运行日志", improve:"改进清单"};
   $("ttl").textContent = titles[S.view] || "";
+  var back = $("nav-back");
+  if(back) back.hidden = !(S.viewHistory && S.viewHistory.length);
   $("tsub").textContent = S.loadedAt ? ("更新于 "+fmtDT(S.loadedAt)) : "加载中…";
   document.querySelectorAll(".nav-item").forEach(function(b){
     b.classList.toggle("on", b.getAttribute("data-view")===S.view);
@@ -850,8 +869,8 @@ function renderImprove(){
     var locked = !!it.selected && ["doing","built","passed","done"].indexOf(stk)>=0;
     h += '<div class="urow il" style="cursor:default">'+
       '<div class="ava" style="background:var(--line2);color:var(--muted)">'+esc(srcAvatar)+'</div>'+
-      '<div class="il-main"><div class="nm"><input class="il-check" type="checkbox" data-il-select="'+esc(it.id)+'"'+(it.selected?' checked':'')+(locked?' disabled':'')+' title="'+(locked?'已开始实施，不能取消勾选':'勾选后代理只实施此项')+'">'+
-      '<span class="txt">'+esc(it.title)+'</span>'+
+      '<div class="il-main"><div class="nm"><span class="il-check-hit" title="'+(locked?'已开始实施，不能取消勾选':'勾选后代理只实施此项')+'"><input class="il-check" type="checkbox" data-il-select="'+esc(it.id)+'"'+(it.selected?' checked':'')+(locked?' disabled':'')+' title="'+(locked?'已开始实施，不能取消勾选':'勾选后代理只实施此项')+'"></span>'+
+      '<span class="txt il-tap-toggle" data-act="il-toggle-row" data-id="'+esc(it.id)+'" title="点击标题可勾选/取消勾选">'+esc(it.title)+'</span>'+
       '<span class="'+imp.c+' il-imp-tag">重要程度 '+imp.t+'</span><span class="tag">'+esc(srcLabel)+'</span>'+
       (it.selected ? '<span class="'+st.c+'">'+st.t+'</span>' : '')+'</div>'+
       (it.detail ? '<div class="meta"><span class="lbl">说明：</span>'+esc(it.detail)+'</div>' : '')+
@@ -886,11 +905,11 @@ function renderOverview(){
   (S.shared||[]).forEach(function(a){ var k=String(a.platform||"other"); sharedPlat[k]=(sharedPlat[k]||0)+1; });
 
   var h = '<div class="stats">';
-  h += stat("账号总数", S.users.length, "注册用户");
-  h += stat("已封禁", blocked, "无法登录", blocked>0);
-  h += stat("已绑设备", bound, "最多 1 台/账号");
-  h += stat("7 天内到期", due.length, "需要续期的订阅", due.length>0);
-  h += stat("共享账号池", sharedTotal, "今日新增 "+sharedToday+" · 汽车之家 "+(sharedPlat.autohome||0)+" · 懂车帝 "+(sharedPlat.dcd||0));
+  h += stat("账号总数", S.users.length, "注册用户", false, "users", "all");
+  h += stat("已封禁", blocked, "无法登录", blocked>0, "users", "blocked");
+  h += stat("已绑设备", bound, "最多 1 台/账号", false, "limits");
+  h += stat("7 天内到期", due.length, "需要续期的订阅", due.length>0, "users", "due");
+  h += stat("共享账号池", sharedTotal, "今日新增 "+sharedToday+" · 汽车之家 "+(sharedPlat.autohome||0)+" · 懂车帝 "+(sharedPlat.dcd||0), false, "shared");
   h += '</div>';
   if(S.sharedErr) h += '<div class="err">共享账号池加载失败：'+esc(S.sharedErr)+'</div>';
 
@@ -935,8 +954,9 @@ function renderOverview(){
 
   $("view").innerHTML = h;
 }
-function stat(k,v,d,alert){
-  return '<div class="stat'+(alert?" alert":"")+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="d">'+(d||"")+'</div></div>';
+function stat(k,v,d,alert,view,filter){
+  var link = view ? ' data-act="stat-detail" data-view="'+esc(view)+'"'+(filter?' data-filter="'+esc(filter)+'"':'')+' role="button" tabindex="0"' : '';
+  return '<div class="stat'+(alert?" alert":"")+(view?" link":"")+'"'+link+'><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="d">'+(d||"")+(view?'<span class="go">查看 ›</span>':'')+'</div></div>';
 }
 function kv(k,v){ return '<div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+'</div>'; }
 
@@ -1338,12 +1358,51 @@ var ACTIONS = {
     closeDrawer(); showLogin("");
   },
   "nav": function(el){
-    S.view = el.getAttribute("data-view");
+    var next = el.getAttribute("data-view");
+    if(next!==S.view){
+      S.viewHistory = S.viewHistory || [];
+      S.viewHistory.push(S.view);
+      if(S.viewHistory.length>20) S.viewHistory.shift();
+    }
+    S.view = next;
     document.body.classList.remove("nav-open");
     closeDrawer();
     render();
     if(S.view!=="users") $("view").scrollTop = 0;
     if(S.view==="logs") loadLogs().then(renderLogs);
+  },
+  "nav-back": function(){
+    var prev = (S.viewHistory||[]).pop();
+    S.view = prev || "overview";
+    document.body.classList.remove("nav-open");
+    closeDrawer();
+    render();
+    if(S.view!=="users") $("view").scrollTop = 0;
+  },
+  "stat-detail": function(el){
+    var view = el.getAttribute("data-view");
+    var filter = el.getAttribute("data-filter")||"";
+    if(!view) return;
+    if(filter && view==="users") S.status = filter;
+    if(S.view!==view){
+      S.viewHistory = S.viewHistory || [];
+      S.viewHistory.push(S.view);
+      if(S.viewHistory.length>20) S.viewHistory.shift();
+    }
+    S.view = view;
+    document.body.classList.remove("nav-open");
+    closeDrawer();
+    render();
+    if(S.view!=="users") $("view").scrollTop = 0;
+    if(S.view==="logs") loadLogs().then(renderLogs);
+  },
+  "il-toggle-row": function(el){
+    var id = el.getAttribute("data-id");
+    if(!id) return;
+    var cb = document.querySelector('[data-il-select="'+id+'"]');
+    if(!cb || cb.disabled) return;
+    cb.checked = !cb.checked;
+    try{ cb.dispatchEvent(new Event("change",{bubbles:true})); }catch(_e){}
   },
   "nav-toggle": function(){
     var on = document.body.classList.toggle("nav-collapsed");
@@ -1782,6 +1841,31 @@ document.addEventListener("change", function(e){
   ilAction("updateImprovement", {id:cb.getAttribute("data-il-select"), op:"select", selected:on, rev:S.improve.rev}, null,
     on ? "已勾选：代理只实施勾选项" : "已取消勾选");
 });
+/* 移动端：从屏幕左右边缘滑一下返回上一步（左边缘右滑 / 右边缘左滑），桌面端不启用 */
+(function(){
+  var g = {x0:0, y0:0, w:0, fired:false};
+  function narrow(){ return window.matchMedia("(max-width:860px)").matches; }
+  document.addEventListener("touchstart", function(e){
+    if(!narrow() || !e.touches || !e.touches.length) return;
+    var t = e.touches[0];
+    g.x0 = t.clientX; g.y0 = t.clientY; g.w = window.innerWidth; g.fired = false;
+  }, {passive:true});
+  document.addEventListener("touchend", function(e){
+    if(g.fired || !g.w) return;
+    var t = (e.changedTouches && e.changedTouches[0]) || null;
+    if(!t) return;
+    var dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+    var w0 = g.w;
+    g.w = 0;
+    if(Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy)*1.5) return;
+    var fromLeft = g.x0 < 60 && dx > 0;          // 左边缘右滑
+    var fromRight = g.x0 > (w0 - 60) && dx < 0; // 右边缘左滑
+    if(!fromLeft && !fromRight) return;
+    g.fired = true;
+    var b = $("nav-back");
+    if(b && !b.hidden) b.click();
+  }, {passive:true});
+})();
 $("pw").addEventListener("keydown", function(e){ if(e.key==="Enter") doLogin(); });
 $("base-inp").addEventListener("keydown", function(e){ if(e.key==="Enter") doLogin(); });
 
